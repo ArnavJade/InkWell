@@ -1,0 +1,47 @@
+{
+  "name": "@inkwell/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "start": "tsx --env-file-if-exists=../../.env src/index.ts",
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
+    "@hocuspocus/server": "^4.9.0",
+    "@inkwell/schema": "workspace:*",
+    "@inkwell/shared": "workspace:*",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/html": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/y-tiptap": "^3.0.7",
+    "arctic": "^3.7.0",
+    "docx": "^9.16.2",
+    "fastify": "^5.12.8",
+    "happy-dom": "^21.0.4",
+    "jszip": "^3.10.2",
+    "katex": "^0.16.47",
+    "lib0": "^0.2.120",
+    "mammoth": "^1.13.0",
+    "marked": "^18.4.0",
+    "nanoid": "^5.1.6",
+    "playwright-core": "1.65.2",
+    "turndown": "^7.2.5",
+    "ws": "^8.18.3",
+    "y-protocols": "^1.0.6",
+    "yjs": "^13.6.33",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@hocuspocus/provider": "^4.9.0",
+    "@types/turndown": "^5.0.5",
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.23.15"
+  }
+}

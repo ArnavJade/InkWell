@@ -1,0 +1,155 @@
+/* =============================================================================
+ * Storage UI: sidebar meter (StorageMeter.tsx) and /storage page (StoragePage.tsx)
+ * Plain CSS on the design tokens from src/styles.css (light + .dark). Layout of
+ * the page itself uses Tailwind utilities like the rest of the app shell.
+ * ========================================================================== */
+
+:root {
+  --storage-warning: oklch(72% 0.15 70);
+  --storage-warning-fg: oklch(48% 0.12 60);
+  --kind-image: oklch(58% 0.16 262);
+  --kind-video: oklch(56% 0.19 300);
+  --kind-audio: oklch(62% 0.14 160);
+  --kind-file: oklch(66% 0.16 45);
+}
+.dark {
+  --storage-warning: oklch(78% 0.14 75);
+  --storage-warning-fg: oklch(82% 0.12 75);
+  --kind-image: oklch(70% 0.13 262);
+  --kind-video: oklch(70% 0.15 300);
+  --kind-audio: oklch(74% 0.13 160);
+  --kind-file: oklch(76% 0.13 50);
+}
+
+/* -----------------------------------------------------------------------------
+ * Sidebar meter
+ * -------------------------------------------------------------------------- */
+.ink-storage-meter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'bar bar'
+    'text count';
+  align-items: center;
+  gap: 6px 8px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  font-size: 12px;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.ink-storage-meter:hover { background: var(--surface-hover); border-color: var(--border); }
+.ink-storage-meter:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.ink-storage-meter__bar {
+  grid-area: bar;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+/* Without a quota the bar carries no information; keep it as a quiet rule. */
+.ink-storage-meter:not(.ink-storage-meter--has-quota) .ink-storage-meter__bar { opacity: 0.6; }
+
+.ink-storage-meter__fill {
+  height: 100%;
+  max-width: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 300ms var(--ease-out, ease), background-color 200ms ease;
+}
+.ink-storage-meter--warning .ink-storage-meter__fill { background: var(--storage-warning); }
+.ink-storage-meter--danger .ink-storage-meter__fill { background: var(--danger); }
+
+.ink-storage-meter__text {
+  grid-area: text;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ink-storage-meter--warning .ink-storage-meter__text { color: var(--storage-warning-fg); }
+.ink-storage-meter--danger .ink-storage-meter__text { color: var(--danger-fg); }
+
+.ink-storage-meter__count {
+  grid-area: count;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* -----------------------------------------------------------------------------
+ * Storage page: per-kind colours, segmented usage bar, file table
+ * -------------------------------------------------------------------------- */
+.ink-kind--image { --kind: var(--kind-image); }
+.ink-kind--video { --kind: var(--kind-video); }
+.ink-kind--audio { --kind: var(--kind-audio); }
+.ink-kind--file { --kind: var(--kind-file); }
+
+.ink-storage-usage-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+.ink-storage-usage-bar__seg {
+  height: 100%;
+  background: var(--kind);
+  transition: width 400ms var(--ease-out, ease);
+}
+
+.ink-storage-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--kind);
+}
+
+.ink-storage-kind-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--kind) 14%, transparent);
+  color: var(--kind);
+}
+
+.ink-storage-table { border-collapse: separate; border-spacing: 0; }
+.ink-storage-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ink-storage-table th.text-right { text-align: right; }
+.ink-storage-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.ink-storage-table tbody tr:last-child td { border-bottom: 0; }
+.ink-storage-table tbody tr:hover td { background: var(--surface-hover); }
+.ink-storage-table th:last-child,
+.ink-storage-table td:last-child { width: 1%; padding-right: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-storage-meter__fill,
+  .ink-storage-usage-bar__seg { transition: none; }
+}

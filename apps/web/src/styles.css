@@ -1,0 +1,163 @@
+/* Hallmark · genre: modern-minimal · tone: calm, utilitarian, editorial accents · anchor hue: ink-blue (262)
+ * Tokens: every colour used by the app shell lives here as a CSS variable.
+ * Existing names (--app-bg, --surface, --surface-2, --border, --text, --muted, --canvas) are kept
+ * stable for other builders; new ones are additive.
+ */
+@import 'tailwindcss';
+
+/* class-based dark mode */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Iowan Old Style', 'Charter', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --animate-pop-in: pop-in 140ms var(--ease-out);
+  --animate-fade-in: fade-in 140ms var(--ease-out);
+  --animate-shimmer: shimmer 1.4s linear infinite;
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-2px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+:root {
+  color-scheme: light;
+  /* neutrals — a faintly warm paper, never pure grey */
+  --app-bg: oklch(98.2% 0.003 85);
+  --surface: oklch(100% 0 0);
+  --surface-2: oklch(96.6% 0.004 85);
+  --surface-3: oklch(93.8% 0.005 85);
+  --surface-hover: oklch(95.6% 0.005 85);
+  --border: oklch(91% 0.006 85);
+  --border-strong: oklch(84% 0.008 85);
+  --text: oklch(22% 0.012 262);
+  --text-2: oklch(38% 0.012 262);
+  --muted: oklch(52% 0.012 262);
+  --faint: oklch(66% 0.01 262);
+  --canvas: oklch(95.4% 0.004 85); /* area behind the page in the editor */
+  --paper: oklch(100% 0 0);
+  --paper-line: oklch(88% 0.006 85);
+
+  /* ink accent */
+  --accent: oklch(47% 0.17 262);
+  --accent-hover: oklch(42% 0.17 262);
+  --accent-fg: oklch(99% 0 0);
+  --accent-soft: oklch(95% 0.03 262);
+  --accent-soft-fg: oklch(40% 0.15 262);
+  --ring: oklch(58% 0.17 262);
+
+  --danger: oklch(54% 0.2 27);
+  --danger-hover: oklch(48% 0.2 27);
+  --danger-soft: oklch(96% 0.025 27);
+  --danger-fg: oklch(50% 0.19 27);
+  --success: oklch(56% 0.13 155);
+  --star: oklch(76% 0.15 80);
+
+  --overlay: oklch(20% 0.01 262 / 0.36);
+  --shadow-sm: 0 1px 2px oklch(20% 0.02 262 / 0.06);
+  --shadow-md: 0 1px 2px oklch(20% 0.02 262 / 0.05), 0 4px 12px -2px oklch(20% 0.02 262 / 0.08);
+  --shadow-lg: 0 2px 4px oklch(20% 0.02 262 / 0.04), 0 12px 32px -6px oklch(20% 0.02 262 / 0.16);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+.dark {
+  color-scheme: dark;
+  --app-bg: oklch(17.5% 0.008 262);
+  --surface: oklch(21% 0.009 262);
+  --surface-2: oklch(24.5% 0.01 262);
+  --surface-3: oklch(28.5% 0.011 262);
+  --surface-hover: oklch(26.5% 0.011 262);
+  --border: oklch(30% 0.01 262);
+  --border-strong: oklch(38% 0.012 262);
+  --text: oklch(93% 0.005 85);
+  --text-2: oklch(82% 0.007 85);
+  --muted: oklch(68% 0.01 262);
+  --faint: oklch(54% 0.01 262);
+  --canvas: oklch(15.5% 0.008 262);
+  --paper: oklch(23% 0.009 262);
+  --paper-line: oklch(36% 0.01 262);
+
+  --accent: oklch(68% 0.14 262);
+  --accent-hover: oklch(74% 0.13 262);
+  --accent-fg: oklch(18% 0.02 262);
+  --accent-soft: oklch(30% 0.06 262);
+  --accent-soft-fg: oklch(84% 0.08 262);
+  --ring: oklch(70% 0.14 262);
+
+  --danger: oklch(64% 0.19 27);
+  --danger-hover: oklch(70% 0.18 27);
+  --danger-soft: oklch(30% 0.07 27);
+  --danger-fg: oklch(76% 0.14 27);
+  --success: oklch(70% 0.13 155);
+  --star: oklch(80% 0.14 80);
+
+  --overlay: oklch(8% 0.01 262 / 0.6);
+  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.3);
+  --shadow-md: 0 1px 2px oklch(0% 0 0 / 0.3), 0 4px 12px -2px oklch(0% 0 0 / 0.35);
+  --shadow-lg: 0 2px 4px oklch(0% 0 0 / 0.3), 0 16px 40px -8px oklch(0% 0 0 / 0.55);
+}
+
+html, body, #root { height: 100%; }
+html, body { overflow-x: clip; }
+body {
+  background: var(--app-bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: var(--accent-soft); }
+
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Skeleton shimmer */
+.iw-skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 40%, var(--surface-2) 80%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+  border-radius: var(--radius-sm);
+}
+
+/* Thin, quiet scrollbars for app chrome */
+.iw-scroll { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+/* Radix popper content: origin-aware entry */
+.iw-pop { animation: var(--animate-pop-in); transform-origin: var(--radix-popper-transform-origin, top); }
+
+/* Mini document thumbnails (home grid / template gallery) */
+.iw-mini-page {
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Editor-specific styles live in src/editor/editor.css (loaded with the editor chunk). */

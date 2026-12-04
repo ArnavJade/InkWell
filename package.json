@@ -1,0 +1,25 @@
+{
+  "name": "inkwell",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"pnpm --filter @inkwell/server dev\" \"pnpm --filter @inkwell/web dev\"",
+    "build": "pnpm -r build",
+    "start": "pnpm --filter @inkwell/server start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.0.0",
+    "concurrently": "^10.1.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}
