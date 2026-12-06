@@ -50,7 +50,8 @@ const MAX_CONCURRENT = 2;
 const IDLE_CLOSE_MS = 60_000;
 /** After a failed launch, don't retry for this long (each attempt can take seconds). */
 const LAUNCH_RETRY_MS = 30_000;
-const RENDER_TIMEOUT_MS = 60_000;
+/** A 7,700-page text doc takes ~2 min to lay out and print on a fast machine. */
+const RENDER_TIMEOUT_MS = 10 * 60_000;
 
 let browserPromise: Promise<Browser> | null = null;
 let lastLaunchFailure: { at: number; error: unknown } | null = null;

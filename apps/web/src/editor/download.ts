@@ -44,7 +44,9 @@ function saveBlob(blob: Blob, filename: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  // Revoking before the browser has read the blob leaves a 0-byte file (seen with a 30 MB PDF
+  // while the tab was busy): keep it alive well past the download start.
+  setTimeout(() => URL.revokeObjectURL(url), 120_000);
 }
 
 const inFlight = new Set<string>();
@@ -85,6 +87,7 @@ export async function exportDocument(docId: string, format: ExportFormat, title:
       throw new Error(msg);
     }
     const blob = await res.blob();
+    if (blob.size === 0) throw new Error('The server sent an empty file');
     const safeTitle = (title || 'Untitled document').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'document';
     saveBlob(blob, filenameFromDisposition(res.headers.get('content-disposition'), `${safeTitle}.${format}`));
   } catch (e) {

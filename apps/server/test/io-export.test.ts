@@ -419,6 +419,22 @@ describe('exports', () => {
     expect(types).toContain('Extension="webp"');
   });
 
+  it('docx: every package part has a content type and there are no folder entries (Word "unreadable content")', async () => {
+    const id = await newDoc(alice, 'Plain');
+    const png = await upload(alice, id, 'dot.png', 'image/png', PNG);
+    setContent(id, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }, { type: 'image', attrs: { src: png.url } }] }, 'Plain');
+    const zip = await JSZip.loadAsync((await exportAs(alice, id, 'docx')).rawPayload);
+    const types = await zip.file('[Content_Types].xml')!.async('text');
+    const defaults = new Set([...types.matchAll(/Extension="([^"]+)"/g)].map((m) => m[1]!.toLowerCase()));
+    const overrides = new Set([...types.matchAll(/PartName="\/([^"]+)"/g)].map((m) => m[1]));
+    for (const [name, entry] of Object.entries(zip.files)) {
+      expect(entry.dir, `folder entry ${name}`).toBe(false);
+      if (name === '[Content_Types].xml') continue;
+      const ext = name.split('.').pop()!.toLowerCase();
+      expect(defaults.has(ext) || overrides.has(name), `content type for ${name}`).toBe(true);
+    }
+  });
+
   // ------------------------------------------------------------------ title / subtitle / TOC
   const tocDoc: PMJson = {
     type: 'doc',

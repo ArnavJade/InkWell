@@ -500,14 +500,17 @@ export async function jsonToDocx(json: PMJson, opts: DocxExportOptions): Promise
 
   // Add inkwell/document.json
   // Add inkwell/media/* (+ a manifest so names and MIME types survive re-import)
-  const addedMimeTypes = new Map<string, string>(); // ext → mime
+  // every OPC part needs a content type, or Word reports "unreadable content" and repairs the file
+  const addedMimeTypes = new Map<string, string>([['json', 'application/json']]); // ext → mime
   const mediaManifest: { id: string; file: string; name: string; mime: string }[] = [];
+  // no zip directory entries ("inkwell/", "_rels/"): they are not OPC parts
+  const noDirs = { createFolders: false };
   for (const id of mediaIds) {
     const media = mediaCache.get(id);
     if (!media) continue;
     const ext = extForMime(media.mime, media.name);
     const file = `inkwell/media/${id}.${ext}`;
-    zip.file(file, media.data);
+    zip.file(file, media.data, noDirs);
     mediaManifest.push({ id, file, name: media.name, mime: media.mime });
     addedMimeTypes.set(ext, media.mime);
   }
@@ -519,7 +522,7 @@ export async function jsonToDocx(json: PMJson, opts: DocxExportOptions): Promise
     json,
     media: mediaManifest,
   };
-  zip.file('inkwell/document.json', JSON.stringify(inkwellDoc, null, 2));
+  zip.file('inkwell/document.json', JSON.stringify(inkwellDoc), noDirs);
 
   // Update [Content_Types].xml
   const contentTypesXml = await zip.file('[Content_Types].xml')?.async('text') ?? '';
@@ -529,7 +532,7 @@ export async function jsonToDocx(json: PMJson, opts: DocxExportOptions): Promise
       contentTypes = contentTypes.replace('</Types>', `  <Default Extension="${ext}" ContentType="${mime}"/>\n</Types>`);
     }
   }
-  zip.file('[Content_Types].xml', contentTypes);
+  zip.file('[Content_Types].xml', contentTypes, noDirs);
 
   // Add package relationship for inkwell/document.json
   const relsXml = await zip.file('_rels/.rels')?.async('text') ?? '';
@@ -537,7 +540,7 @@ export async function jsonToDocx(json: PMJson, opts: DocxExportOptions): Promise
   if (!rels.includes('inkwell/document.json')) {
     const relId = `rId${Date.now()}`;
     rels = rels.replace('</Relationships>', `  <Relationship Id="${relId}" Type="https://inkwell.app/rels/document" Target="inkwell/document.json"/>\n</Relationships>`);
-    zip.file('_rels/.rels', rels);
+    zip.file('_rels/.rels', rels, noDirs);
   }
 
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
