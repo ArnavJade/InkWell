@@ -14,6 +14,7 @@ import type { DB } from '../db/index.ts';
 import { nowIso, tx } from '../db/index.ts';
 import { HttpError } from './context.ts';
 import { getSettings } from './platform.ts';
+import { getDocAccess } from './permissions.ts';
 import { MAX_DOC_CHARS } from '@inkwell/shared';
 
 const MEDIA_URL = /\/api\/media\/([A-Za-z0-9_-]+)/;
@@ -37,6 +38,18 @@ export function mediaIdsInJSON(json: unknown): string[] {
   };
   walk(json);
   return [...ids];
+}
+
+/**
+ * Media read rule: the uploader, or anyone with access to ANY document that
+ * links the file through doc_media (so duplicates keep working after the
+ * original is deleted). media.doc_id is kept as a legacy fallback.
+ */
+export function canReadMedia(db: DB, row: { id: string; owner_id: string; doc_id: string | null }, userId: string): boolean {
+  if (row.owner_id === userId) return true;
+  const docs = db.prepare('SELECT doc_id FROM doc_media WHERE media_id = ?').all(row.id) as unknown as { doc_id: string }[];
+  for (const d of docs) if (getDocAccess(db, d.doc_id, userId)) return true;
+  return row.doc_id !== null && getDocAccess(db, row.doc_id, userId) !== null;
 }
 
 /** Link existing media to a document (idempotent). Unknown ids are ignored. Returns the count of new links. */
@@ -155,5 +168,18 @@ export function copyDocMedia(db: DB, fromDocId: string, toDocId: string): number
   return Number(r.changes);
 }
 
-/** Link every media id found in `json` to the document. */
-export const linkDocMediaFromJSON = (db: DB, docId: string, json: unknown) => linkDocMedia(db, docId, mediaIdsInJSON(json));
+/**
+ * Link the media ids found in `json` to the document, but only ids `userId` may already read:
+ * a pasted `/api/media/<id>` URL must not grant access to someone else's file. No user → no new links.
+ */
+export function linkDocMediaFromJSON(db: DB, docId: string, json: unknown, userId: string | null): number {
+  if (!userId) return 0;
+  const linked = db.prepare('SELECT 1 FROM doc_media WHERE doc_id = ? AND media_id = ?');
+  const media = db.prepare('SELECT id, owner_id, doc_id FROM media WHERE id = ?');
+  const ids = mediaIdsInJSON(json).filter((id) => {
+    if (linked.get(docId, id)) return false; // already linked: skip the access check on every save
+    const m = media.get(id) as { id: string; owner_id: string; doc_id: string | null } | undefined;
+    return !!m && canReadMedia(db, m, userId);
+  });
+  return linkDocMedia(db, docId, ids);
+}

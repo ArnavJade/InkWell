@@ -12,12 +12,12 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { nanoid } from 'nanoid';
 import { MAX_UPLOAD_BYTES, type MediaInfo } from '@inkwell/shared';
-import { nowIso, type DB } from '../db/index.ts';
-import { assertQuota, linkDocMedia } from '../lib/mediaRefs.ts';
+import { nowIso } from '../db/index.ts';
+import { assertQuota, canReadMedia, linkDocMedia } from '../lib/mediaRefs.ts';
 import { cleanMediaName as cleanName, kindOf, mediaRelDir, normalizeMime, sniff } from '../lib/mediaStore.ts';
 import { requireUser } from '../auth/session.ts';
 import { HttpError, badRequest, notFound, type RegisterFn } from '../lib/context.ts';
-import { getDocAccess, requireDocRole } from '../lib/permissions.ts';
+import { requireDocRole } from '../lib/permissions.ts';
 
 // Sniffing, naming and the YYYY/MM layout live in lib/mediaStore.ts (shared with import).
 export { sniff, kindOf };
@@ -42,18 +42,6 @@ interface MediaRow {
   size: number;
   path: string;
   created_at: string;
-}
-
-/**
- * Media read rule: the uploader, or anyone with access to ANY document that
- * links the file through doc_media (so duplicates keep working after the
- * original is deleted). media.doc_id is kept as a legacy fallback.
- */
-export function canReadMedia(db: DB, row: Pick<MediaRow, 'id' | 'owner_id' | 'doc_id'>, userId: string): boolean {
-  if (row.owner_id === userId) return true;
-  const docs = db.prepare('SELECT doc_id FROM doc_media WHERE media_id = ?').all(row.id) as unknown as { doc_id: string }[];
-  for (const d of docs) if (getDocAccess(db, d.doc_id, userId)) return true;
-  return row.doc_id !== null && getDocAccess(db, row.doc_id, userId) !== null;
 }
 
 const toInfo = (r: MediaRow): MediaInfo => ({

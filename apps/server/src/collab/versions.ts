@@ -98,7 +98,7 @@ export const register: RegisterFn = async (app, ctx) => {
     else throw new Error('Live document service unavailable');
     // Re-link media referenced by the restored content (links are never removed on edit,
     // but legacy or imported snapshots may predate doc_media).
-    linkDocMediaFromJSON(db, req.params.id, json);
+    linkDocMediaFromJSON(db, req.params.id, json, user.id);
     return before;
   });
 };

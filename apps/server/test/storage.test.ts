@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_DOC_CHARS, type MediaInfo, type StorageUsage } from '@inkwell/shared';
 import { buildDocState } from '../src/io/routes.ts';
 import { setup } from './helpers.ts';
+import { persistDocument } from '../src/collab/server.ts';
+import { ydocFromState } from '../src/lib/ydoc.ts';
 
 let t: Awaited<ReturnType<typeof setup>>;
 let alice: Awaited<ReturnType<Awaited<ReturnType<typeof setup>>['register']>>;
@@ -214,5 +216,28 @@ describe('storage counts documents, versions and comments (S7)', () => {
     const r = await t.app.inject({ method: 'POST', url: '/api/import', headers: { ...gus.headers, ...mp.headers }, payload: mp.payload });
     expect(r.statusCode).toBe(413);
     expect(r.json().details).toEqual({ maxChars: MAX_DOC_CHARS });
+  });
+});
+
+describe('pasting a media URL does not grant access (AUDIT #6)', () => {
+  it("Bob cannot read Alice's private image by putting its URL in his own doc, saving or duplicating it", async () => {
+    const aliceDoc = await newDoc(alice, 'Alice private');
+    const x = await upload(alice, aliceDoc, 'private.png');
+    const get = (who: typeof alice) => t.app.inject({ method: 'GET', url: x.url, headers: who.headers });
+    expect((await get(bob)).statusCode).toBe(404);
+
+    const bobDoc = await newDoc(bob, 'Bob doc');
+    const json = { type: 'doc' as const, content: [{ type: 'image', attrs: { src: x.url } }] };
+    persistDocument(t.ctx.db, bobDoc, ydocFromState(buildDocState(json, 'Bob doc').state), bob.user.id);
+    expect((await get(bob)).statusCode).toBe(404);
+
+    const dup = await t.app.inject({ method: 'POST', url: `/api/docs/${bobDoc}/duplicate`, headers: bob.headers });
+    expect(dup.statusCode).toBe(201);
+    expect((await get(bob)).statusCode).toBe(404);
+
+    // the owner pasting her own file into another doc still links it
+    const aliceDoc2 = await newDoc(alice, 'Alice second');
+    persistDocument(t.ctx.db, aliceDoc2, ydocFromState(buildDocState(json, 'Alice second').state), alice.user.id);
+    expect(t.ctx.db.prepare('SELECT 1 FROM doc_media WHERE doc_id = ? AND media_id = ?').get(aliceDoc2, x.id)).toBeTruthy();
   });
 });

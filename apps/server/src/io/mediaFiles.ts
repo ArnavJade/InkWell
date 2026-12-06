@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DB } from '../db/index.ts';
-import { canReadMedia } from '../routes/media.ts';
+import { canReadMedia } from '../lib/mediaRefs.ts';
 import { mediaIdOf } from './render.ts';
 
 export interface MediaRecord {

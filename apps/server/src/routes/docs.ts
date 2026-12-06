@@ -350,7 +350,7 @@ export const register: RegisterFn = async (app, ctx: AppContext) => {
     // Storage: the copy references the same media files; link them so they stay
     // readable (and are not GC'd) even after the original is deleted.
     copyDocMedia(db, id, newId);
-    linkDocMediaFromJSON(db, newId, stateToJSON(state));
+    linkDocMediaFromJSON(db, newId, stateToJSON(state), me.id);
     return reply.code(201).send(getDocMeta(db, newId, me.id));
   });
 

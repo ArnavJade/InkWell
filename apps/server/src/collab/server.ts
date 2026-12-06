@@ -89,7 +89,7 @@ export function persistDocument(db: DB, docId: string, doc: Y.Doc, lastEditorId:
     now,
     docId,
   );
-  linkDocMediaFromJSON(db, docId, ydocToJSON(doc)); // storage: track media referenced by this doc (never unlinks)
+  linkDocMediaFromJSON(db, docId, ydocToJSON(doc), lastEditorId); // storage: track media referenced by this doc (never unlinks)
   maybeAutoVersion(db, docId, doc, state, lastEditorId);
 }
 

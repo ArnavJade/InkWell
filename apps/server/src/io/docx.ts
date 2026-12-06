@@ -12,7 +12,7 @@ import JSZip from 'jszip';
 import type { DB } from '../db/index.ts';
 import type { PMJson } from '../lib/ydoc.ts';
 import { PAGE_SIZES_IN, type PageSetup } from '@inkwell/shared';
-import { canReadMedia } from '../routes/media.ts';
+import { canReadMedia } from '../lib/mediaRefs.ts';
 import { extForMime } from '../lib/mediaStore.ts';
 import { effectiveFooter, formatDate, normalizePageSetup, tokenize } from './pageSetup.ts';
 import { paragraphStyleName, tocOptions } from './render.ts';
