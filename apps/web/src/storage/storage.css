@@ -11,6 +11,8 @@
   --kind-video: oklch(56% 0.19 300);
   --kind-audio: oklch(62% 0.14 160);
   --kind-file: oklch(66% 0.16 45);
+  --kind-documents: oklch(55% 0.11 205);
+  --kind-versions: oklch(60% 0.05 250);
 }
 .dark {
   --storage-warning: oklch(78% 0.14 75);
@@ -19,6 +21,8 @@
   --kind-video: oklch(70% 0.15 300);
   --kind-audio: oklch(74% 0.13 160);
   --kind-file: oklch(76% 0.13 50);
+  --kind-documents: oklch(72% 0.1 205);
+  --kind-versions: oklch(72% 0.04 250);
 }
 
 /* -----------------------------------------------------------------------------
@@ -91,6 +95,8 @@
 .ink-kind--video { --kind: var(--kind-video); }
 .ink-kind--audio { --kind: var(--kind-audio); }
 .ink-kind--file { --kind: var(--kind-file); }
+.ink-kind--documents { --kind: var(--kind-documents); }
+.ink-kind--versions { --kind: var(--kind-versions); }
 
 .ink-storage-usage-bar {
   display: flex;

@@ -28,6 +28,7 @@ import { nowIso, tx } from '../db/index.ts';
 import { requireAdmin } from '../auth/session.ts';
 import { HttpError, badRequest, notFound, parse, type AppContext, type RegisterFn } from '../lib/context.ts';
 import { audit, getSettings, saveSettings } from '../lib/platform.ts';
+import { usedBytesSql } from '../lib/mediaRefs.ts';
 import { ACCESS_CHANGED_CLOSE_CODE } from '../collab/server.ts';
 
 // ---------------------------------------------------------------- query schemas
@@ -95,6 +96,7 @@ interface AdminDocRow {
   collaborator_count: number;
   size_bytes: number;
   media_bytes: number;
+  version_bytes: number;
   trashed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -131,7 +133,7 @@ function otherActiveAdmins(db: DB, exceptId: string): number {
 const USER_SELECT = `
   SELECT u.id, u.email, u.name, u.avatar_url, u.is_admin, u.suspended_at, u.created_at, u.last_login_at, u.quota_bytes,
     (SELECT COUNT(*) FROM documents d WHERE d.owner_id = u.id) AS doc_count,
-    (SELECT COALESCE(SUM(m.size), 0) FROM media m WHERE m.owner_id = u.id) AS used_bytes,
+    ${usedBytesSql('u.id')} AS used_bytes,
     (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS active_sessions
   FROM users u`;
 
@@ -160,6 +162,7 @@ const DOC_SELECT = `
   SELECT d.id, d.title, d.owner_id, u.name AS owner_name, u.email AS owner_email, d.link_role, d.trashed_at, d.created_at, d.updated_at,
     (SELECT COUNT(*) FROM doc_permissions p WHERE p.doc_id = d.id) AS collaborator_count,
     COALESCE(length(d.ydoc_state), 0) AS size_bytes,
+    (SELECT COALESCE(SUM(length(v.ydoc_state)), 0) FROM doc_versions v WHERE v.doc_id = d.id) AS version_bytes,
     (SELECT COALESCE(SUM(m.size), 0) FROM media m
        WHERE m.id IN (SELECT dm.media_id FROM doc_media dm WHERE dm.doc_id = d.id) OR m.doc_id = d.id) AS media_bytes
   FROM documents d JOIN users u ON u.id = d.owner_id`;
@@ -173,6 +176,7 @@ const toAdminDoc = (r: AdminDocRow): AdminDoc => ({
   linkRole: r.link_role,
   collaboratorCount: Number(r.collaborator_count),
   sizeBytes: Number(r.size_bytes),
+  versionBytes: Number(r.version_bytes),
   mediaBytes: Number(r.media_bytes),
   trashedAt: r.trashed_at,
   createdAt: r.created_at,
@@ -252,8 +256,8 @@ export const register: RegisterFn = async (app, ctx) => {
       documents: n('SELECT COUNT(*) AS n FROM documents'),
       trashed: n('SELECT COUNT(*) AS n FROM documents WHERE trashed_at IS NOT NULL'),
       sharedByLink: n('SELECT COUNT(*) AS n FROM documents WHERE link_role IS NOT NULL AND trashed_at IS NULL'),
-      storageBytes:
-        n('SELECT COALESCE(SUM(size), 0) AS n FROM media') + n('SELECT COALESCE(SUM(length(ydoc_state)), 0) AS n FROM documents'),
+      // same buckets as per-user usage (usageSql), summed over everyone
+      storageBytes: n(`SELECT COALESCE(SUM(${usedBytesSql('u.id')}), 0) AS n FROM users u`),
       mediaFiles: n('SELECT COUNT(*) AS n FROM media'),
       activeSessions: n('SELECT COUNT(*) AS n FROM sessions WHERE expires_at > ?', now),
       liveDocuments: live.documents,

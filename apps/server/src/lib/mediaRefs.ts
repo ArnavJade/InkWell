@@ -14,6 +14,7 @@ import type { DB } from '../db/index.ts';
 import { nowIso, tx } from '../db/index.ts';
 import { HttpError } from './context.ts';
 import { getSettings } from './platform.ts';
+import { MAX_DOC_CHARS } from '@inkwell/shared';
 
 const MEDIA_URL = /\/api\/media\/([A-Za-z0-9_-]+)/;
 const URL_KEYS = ['src', 'href', 'poster'];
@@ -58,10 +59,47 @@ export function linkDocMedia(db: DB, docId: string, ids: Iterable<string>): numb
 
 // ---------------------------------------------------------------- quota
 
-/** Bytes of media owned by a user. */
+/**
+ * SQL for each storage bucket charged to the user whose id is the SQL expression `uid` (e.g. `u.id`).
+ * Media is charged to its uploader; documents, their versions and comments to the document owner
+ * (Google-like: an ownership transfer moves the bytes). Trashed documents still count.
+ * `length()` of a BLOB reads the size without loading the content; TEXT is cast to count bytes.
+ */
+export const usageSql = (uid: string) => ({
+  media: `(SELECT COALESCE(SUM(size), 0) FROM media WHERE owner_id = ${uid})`,
+  documents: `(SELECT COALESCE(SUM(COALESCE(length(ydoc_state), 0) + length(CAST(text_preview AS BLOB)) + length(CAST(title AS BLOB))), 0)
+     FROM documents WHERE owner_id = ${uid})`,
+  versions: `(SELECT COALESCE(SUM(length(v.ydoc_state)), 0) FROM doc_versions v JOIN documents d ON d.id = v.doc_id WHERE d.owner_id = ${uid})`,
+  comments: `((SELECT COALESCE(SUM(length(CAST(c.body AS BLOB))), 0) FROM comments c JOIN comment_threads t ON t.id = c.thread_id
+       JOIN documents d ON d.id = t.doc_id WHERE d.owner_id = ${uid})
+   + (SELECT COALESCE(SUM(length(CAST(t.quote AS BLOB))), 0) FROM comment_threads t JOIN documents d ON d.id = t.doc_id WHERE d.owner_id = ${uid}))`,
+});
+
+/** Total bytes charged to the user whose id is the SQL expression `uid`. */
+export const usedBytesSql = (uid: string) => {
+  const s = usageSql(uid);
+  return `(${s.media} + ${s.documents} + ${s.versions} + ${s.comments})`;
+};
+
+export interface UsageBreakdown {
+  media: number;
+  documents: number;
+  versions: number;
+  comments: number;
+}
+
+export function usageBreakdown(db: DB, userId: string): UsageBreakdown {
+  const s = usageSql('u.id');
+  const r = db
+    .prepare(`SELECT ${s.media} AS media, ${s.documents} AS documents, ${s.versions} AS versions, ${s.comments} AS comments FROM users u WHERE u.id = ?`)
+    .get(userId) as Record<keyof UsageBreakdown, number> | undefined;
+  return { media: Number(r?.media ?? 0), documents: Number(r?.documents ?? 0), versions: Number(r?.versions ?? 0), comments: Number(r?.comments ?? 0) };
+}
+
+/** Bytes charged to a user: media + owned documents + their versions + comments. */
 export function usedBytes(db: DB, userId: string): number {
-  const r = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM media WHERE owner_id = ?').get(userId) as { n: number };
-  return Number(r.n);
+  const b = usageBreakdown(db, userId);
+  return b.media + b.documents + b.versions + b.comments;
 }
 
 /** Effective quota in bytes (0 = unlimited): users.quota_bytes, else the admin default. */
@@ -90,6 +128,20 @@ export function assertQuota(db: DB, userId: string, size: number) {
   const used = usedBytes(db, userId);
   if (used + size > quota)
     throw new HttpError(413, `Storage full — you've used ${formatBytes(used)} of ${formatBytes(quota)}`, { usedBytes: used, quotaBytes: quota });
+}
+
+/**
+ * Largest Yjs state a new document may start with (create from import / duplicate).
+ * Text costs ~1.10 bytes per character in ydoc_state (S6 measurement); 1.2 leaves room for marks/attrs.
+ */
+export const MAX_DOC_STATE_BYTES = Math.round(MAX_DOC_CHARS * 1.2);
+
+/** Throws 413 when a new document's state would exceed the document size cap. */
+export function assertDocSize(stateBytes: number) {
+  if (stateBytes > MAX_DOC_STATE_BYTES)
+    throw new HttpError(413, `This document is too large. Documents can hold about ${MAX_DOC_CHARS.toLocaleString('en-US')} characters.`, {
+      maxChars: MAX_DOC_CHARS,
+    });
 }
 
 /** Copy every media link of `fromDocId` onto `toDocId` (duplicate). */

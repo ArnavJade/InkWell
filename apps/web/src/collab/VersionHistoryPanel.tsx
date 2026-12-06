@@ -6,8 +6,8 @@
  *  └──────────────────────────────────────┴─────────────────────────────────┘
  *
  * REST (apps/server/src/collab/versions.ts): list, create (POST {name}),
- * rename (PATCH {name|null}), content (GET → { json }), restore. There is no
- * delete route. The preview is rendered from the snapshot's ProseMirror JSON
+ * rename (PATCH {name|null}), content (GET → { json }), restore, delete (owner
+ * only: versions count toward the owner's storage). The preview is rendered from the snapshot's ProseMirror JSON
  * through the shared schema (`generateHTML`), never from server HTML.
  *
  * Accessibility: Radix Dialog gives the focus trap, Escape-to-close and focus
@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import * as D from '@radix-ui/react-dialog';
 import { generateHTML, type JSONContent } from '@tiptap/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, Check, FileClock, Pencil, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, FileClock, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import type * as Y from 'yjs';
 import { YMETA_MAP, type Role, type VersionMeta } from '@inkwell/shared';
 import { getSchemaExtensions } from '@inkwell/schema';
@@ -114,6 +114,8 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [namingCurrent, setNamingCurrent] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
+  const [toDelete, setToDelete] = useState<VersionMeta | null>(null);
+  const isOwner = role === 'owner';
   const listRef = useRef<HTMLDivElement>(null);
 
   const versionsQuery = useQuery({
@@ -185,6 +187,17 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
       onClose();
     },
     onError: (e: Error) => toast.error(`Couldn't restore the version: ${e.message}`),
+  });
+
+  const deleteVersion = useMutation({
+    mutationFn: (id: string) => api.del(`/api/docs/${docId}/versions/${id}`),
+    onSuccess: () => {
+      toast.success('Version deleted');
+      setToDelete(null);
+      void queryClient.invalidateQueries({ queryKey: versionsKey });
+      void queryClient.invalidateQueries({ queryKey: ['storage'] });
+    },
+    onError: (e: Error) => toast.error(`Couldn't delete the version: ${e.message}`),
   });
 
   const submitRename = (v: VersionMeta, raw: string) => {
@@ -386,6 +399,16 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
                                         <Pencil aria-hidden />
                                       </IconButton>
                                     )}
+                                    {isOwner && (
+                                      <IconButton
+                                        size="xs"
+                                        className="ink-version-history__item-rename"
+                                        aria-label={`Delete version ${versionTitle(v)}`}
+                                        onClick={() => setToDelete(v)}
+                                      >
+                                        <Trash2 aria-hidden />
+                                      </IconButton>
+                                    )}
                                   </>
                                 )}
                               </li>
@@ -413,6 +436,25 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
                     </Button>
                     <Button variant="primary" loading={restoreVersion.isPending} onClick={() => restoreVersion.mutate(selected.id)}>
                       Restore
+                    </Button>
+                  </>
+                }
+              />
+            )}
+            {isOwner && (
+              <Dialog
+                open={!!toDelete}
+                onOpenChange={(o) => !o && !deleteVersion.isPending && setToDelete(null)}
+                title="Delete this version?"
+                description={toDelete ? `“${versionTitle(toDelete)}” will be permanently deleted and free up storage. The current document is not changed. This can’t be undone.` : undefined}
+                size="sm"
+                footer={
+                  <>
+                    <Button variant="ghost" onClick={() => setToDelete(null)} disabled={deleteVersion.isPending}>
+                      Cancel
+                    </Button>
+                    <Button variant="danger" icon={<Trash2 />} loading={deleteVersion.isPending} onClick={() => toDelete && deleteVersion.mutate(toDelete.id)}>
+                      Delete
                     </Button>
                   </>
                 }

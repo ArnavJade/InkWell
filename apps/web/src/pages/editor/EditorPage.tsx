@@ -37,6 +37,7 @@ import { PresenceAvatars } from '@/collab/PresenceAvatars';
 import { AccessGate, NotificationsBell, RequestEditAccessButton } from '@/sharing';
 import { accessKey, fetchAccess } from '@/sharing/common';
 import { AiBubbleItems, AiCommandPalette, AiInlinePreview } from '@/ai';
+import { formatBytes, useStorageUsage } from '@/storage/useStorage';
 import '@/editor/editor.css';
 
 const CommentsPanel = lazy(() => import('@/collab/CommentsPanel').then((m) => ({ default: m.CommentsPanel })));
@@ -477,6 +478,7 @@ function EditorView({ docId, doc, user, session }: ViewProps) {
       </header>
 
       <Toolbar editor={editor} canEdit={canEdit && !session.readOnly} canComment={canComment} />
+      {isOwner && <OverQuotaNotice />}
 
       {/* ---------------------------------------------------------------- body */}
       <div className="ink-editor__body">
@@ -570,6 +572,18 @@ function EditorView({ docId, doc, user, session }: ViewProps) {
 }
 
 // ------------------------------------------------------------------ pieces
+
+/** Soft quota (user decision S7): editing continues, but the owner is told what is blocked. */
+function OverQuotaNotice() {
+  const { data } = useStorageUsage();
+  if (!data || !data.quotaBytes || data.usedBytes < data.quotaBytes) return null;
+  return (
+    <div className="ink-editor__quota no-print" role="status">
+      Your storage is full ({formatBytes(data.usedBytes)} of {formatBytes(data.quotaBytes)}). You can keep editing, but you can’t create, copy or import
+      documents, upload files or save named versions. <Link to="/storage">Manage storage</Link>
+    </div>
+  );
+}
 
 const TitleInput = forwardRef<HTMLInputElement, { value: string; disabled: boolean; onCommit: (v: string) => void }>(function TitleInput(
   { value, disabled, onCommit },

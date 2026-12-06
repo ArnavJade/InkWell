@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MediaInfo, StorageUsage } from '@inkwell/shared';
+import { MAX_DOC_CHARS, type MediaInfo, type StorageUsage } from '@inkwell/shared';
+import { buildDocState } from '../src/io/routes.ts';
 import { setup } from './helpers.ts';
 
 let t: Awaited<ReturnType<typeof setup>>;
@@ -138,5 +139,80 @@ describe('DELETE /api/media/:id', () => {
     t.ctx.db.prepare('UPDATE media SET path = ? WHERE id = ?').run('../outside.txt', m.id);
     expect((await del(alice, m.id)).statusCode).toBe(204);
     expect(fs.existsSync(outside)).toBe(true);
+  });
+});
+
+describe('storage counts documents, versions and comments (S7)', () => {
+  const usage = async (who: typeof alice) => (await t.app.inject({ method: 'GET', url: '/api/storage', headers: who.headers })).json() as StorageUsage;
+  const setText = (docId: string, text: string) => {
+    const { state, preview } = buildDocState({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }, 'Text');
+    t.ctx.db.prepare('UPDATE documents SET ydoc_state = ?, text_preview = ? WHERE id = ?').run(state, preview, docId);
+  };
+  const setQuota = (who: typeof alice, bytes: number | null) => t.ctx.db.prepare('UPDATE users SET quota_bytes = ? WHERE id = ?').run(bytes, who.user.id);
+  const multipartTxt = (name: string, body: string) => {
+    const boundary = '----inkwellTxt' + Math.random().toString(16).slice(2);
+    return {
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: text/plain\r\n\r\n`),
+        Buffer.from(body),
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]),
+    };
+  };
+
+  it('a text-only document uses storage; versions count; an ownership transfer moves the bytes', async () => {
+    const dan = await t.register('dan');
+    const eve = await t.register('eve');
+    const docId = await newDoc(dan, 'Words');
+    setText(docId, 'x'.repeat(50_000));
+    const s1 = await usage(dan);
+    const stateLen = (t.ctx.db.prepare('SELECT length(ydoc_state) AS n FROM documents WHERE id = ?').get(docId) as { n: number }).n;
+    expect(stateLen).toBeGreaterThan(50_000);
+    expect(s1.documentBytes).toBeGreaterThanOrEqual(stateLen);
+    expect(s1.usedBytes).toBe(s1.documentBytes + s1.versionBytes + s1.commentBytes + Object.values(s1.byKind).reduce((a, b) => a + b, 0));
+    expect(s1.documentCount).toBe(1);
+    expect(s1.largestDocs[0]).toMatchObject({ id: docId, title: 'Words', trashed: false });
+
+    const v = await t.app.inject({ method: 'POST', url: `/api/docs/${docId}/versions`, headers: dan.headers, payload: { name: 'v1' } });
+    expect(v.statusCode).toBe(201);
+    const s2 = await usage(dan);
+    expect(s2.versionBytes).toBeGreaterThanOrEqual(stateLen);
+    expect(s2.usedBytes).toBeGreaterThan(s1.usedBytes + stateLen - 1);
+
+    // only the owner may delete a version; deleting frees the space
+    expect((await t.app.inject({ method: 'DELETE', url: `/api/docs/${docId}/versions/${v.json().id}`, headers: eve.headers })).statusCode).toBe(404);
+    expect((await t.app.inject({ method: 'DELETE', url: `/api/docs/${docId}/versions/${v.json().id}`, headers: dan.headers })).statusCode).toBe(204);
+    expect((await usage(dan)).versionBytes).toBe(0);
+
+    t.ctx.db.prepare('UPDATE documents SET owner_id = ? WHERE id = ?').run(eve.user.id, docId);
+    expect((await usage(dan)).documentBytes).toBe(0);
+    expect((await usage(eve)).documentBytes).toBeGreaterThanOrEqual(stateLen);
+  });
+
+  it('over quota (soft): creating, duplicating, importing and naming versions return 413; reading still works', async () => {
+    const fay = await t.register('fay');
+    const docId = await newDoc(fay, 'Mine');
+    setText(docId, 'y'.repeat(10_000));
+    setQuota(fay, 1_000);
+    const create = await t.app.inject({ method: 'POST', url: '/api/docs', headers: fay.headers, payload: { title: 'More' } });
+    expect(create.statusCode).toBe(413);
+    expect(create.json().details.quotaBytes).toBe(1_000);
+    expect((await t.app.inject({ method: 'POST', url: `/api/docs/${docId}/duplicate`, headers: fay.headers })).statusCode).toBe(413);
+    expect((await t.app.inject({ method: 'POST', url: `/api/docs/${docId}/versions`, headers: fay.headers, payload: { name: 'v' } })).statusCode).toBe(413);
+    const mp = multipartTxt('n.txt', 'hello');
+    expect((await t.app.inject({ method: 'POST', url: '/api/import', headers: { ...fay.headers, ...mp.headers }, payload: mp.payload })).statusCode).toBe(413);
+    expect((await t.app.inject({ method: 'GET', url: `/api/docs/${docId}`, headers: fay.headers })).statusCode).toBe(200);
+    setQuota(fay, null);
+    expect((await t.app.inject({ method: 'POST', url: '/api/docs', headers: fay.headers, payload: { title: 'More' } })).statusCode).toBe(201);
+  });
+
+  it(`refuses to import a document larger than the size cap (${MAX_DOC_CHARS} chars)`, async () => {
+    const gus = await t.register('gus');
+    const line = 'lorem ipsum dolor sit amet '.repeat(40) + '\n\n';
+    const mp = multipartTxt('huge.txt', line.repeat(Math.ceil((MAX_DOC_CHARS * 1.3) / line.length)));
+    const r = await t.app.inject({ method: 'POST', url: '/api/import', headers: { ...gus.headers, ...mp.headers }, payload: mp.payload });
+    expect(r.statusCode).toBe(413);
+    expect(r.json().details).toEqual({ maxChars: MAX_DOC_CHARS });
   });
 });

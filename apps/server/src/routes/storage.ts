@@ -14,7 +14,7 @@ import { requireUser } from '../auth/session.ts';
 import { notFound, type RegisterFn } from '../lib/context.ts';
 import { getDocAccess } from '../lib/permissions.ts';
 import { audit } from '../lib/platform.ts';
-import { quotaBytes, usedBytes } from '../lib/mediaRefs.ts';
+import { quotaBytes, usageBreakdown } from '../lib/mediaRefs.ts';
 
 export const ORPHAN_GRACE_MS = 24 * 3_600_000;
 const GC_INTERVAL_MS = 6 * 3_600_000;
@@ -49,7 +49,30 @@ export function storageUsage(db: DB, userId: string): StorageUsage {
     // only documents the caller can actually open (never leak titles of others' docs)
     docs: (docsStmt.all(r.id) as unknown as { id: string; title: string }[]).filter((d) => getDocAccess(db, d.id, userId) !== null),
   }));
-  return { usedBytes: usedBytes(db, userId), quotaBytes: quotaBytes(db, userId), fileCount, byKind, largest };
+  const b = usageBreakdown(db, userId);
+  const largestDocs = (
+    db
+      .prepare(
+        `SELECT d.id, d.title, d.trashed_at,
+           COALESCE(length(d.ydoc_state), 0) AS bytes,
+           (SELECT COALESCE(SUM(length(v.ydoc_state)), 0) FROM doc_versions v WHERE v.doc_id = d.id) AS version_bytes
+         FROM documents d WHERE d.owner_id = ? ORDER BY bytes + version_bytes DESC, d.updated_at DESC LIMIT ?`,
+      )
+      .all(userId, LARGEST_LIMIT) as unknown as { id: string; title: string; trashed_at: string | null; bytes: number; version_bytes: number }[]
+  ).map((d) => ({ id: d.id, title: d.title, bytes: Number(d.bytes), versionBytes: Number(d.version_bytes), trashed: d.trashed_at !== null }));
+  const documentCount = Number((db.prepare('SELECT COUNT(*) AS n FROM documents WHERE owner_id = ?').get(userId) as { n: number }).n);
+  return {
+    usedBytes: b.media + b.documents + b.versions + b.comments,
+    quotaBytes: quotaBytes(db, userId),
+    fileCount,
+    byKind,
+    largest,
+    documentBytes: b.documents,
+    versionBytes: b.versions,
+    commentBytes: b.comments,
+    documentCount,
+    largestDocs,
+  };
 }
 
 /** Delete unlinked media older than `olderThan`. Returns the deleted ids. */

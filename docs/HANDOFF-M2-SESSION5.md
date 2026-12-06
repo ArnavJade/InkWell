@@ -57,6 +57,7 @@
 
 ### S6.4 Still open
 - **F5** paint format (not started). Outline doesn't list Title/Subtitle. **V1** pixel QA. **A5** manual Word/LibreOffice open. Port remaining `.tmp` scripts to e2e (C4 rest). `@tiptap/extension-table-of-contents` is installed but unused (own TOC node used instead).
+- **ST (user-reported, S6 end):** storage meter shows 0 B for a 7,000-page text doc. Root cause: per-user usage/quota counts only `media`; doc text (`documents.ydoc_state`, measured 24.6 MB for 7,000 pages) and version snapshots (full copies, ≤50 auto + named per doc) are ignored. Not fixed yet. **Full analysis, measurements, design, and the complete open-items list moved to `docs/HANDOFF-M2-SESSION6.md`: read that file first from session 7 on.**
 ---
 
 ## 0. Product goal (unchanged)

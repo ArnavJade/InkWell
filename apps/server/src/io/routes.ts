@@ -18,7 +18,7 @@ import { requireUser } from '../auth/session.ts';
 import { canDownload, requireDocRole } from '../lib/permissions.ts';
 import { nowIso, tx } from '../db/index.ts';
 import { htmlToJSON, stateToJSON, ydocFromState, textPreview, schema, type PMJson } from '../lib/ydoc.ts';
-import { assertQuota } from '../lib/mediaRefs.ts';
+import { assertDocSize, assertQuota } from '../lib/mediaRefs.ts';
 import { insertMediaRows, stageMedia, writeStagedMedia, type StagedMedia } from '../lib/mediaStore.ts';
 import * as Y from 'yjs';
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
@@ -60,9 +60,9 @@ export function buildDocState(json: PMJson, title: string, pageSetup?: PageSetup
 /** Minimal document insert (mirrors routes/docs.ts columns; kept local to avoid coupling). */
 function insertDocument(
   ctx: AppContext,
-  opts: { id: string; ownerId: string; ownerName: string; folderId: string | null; title: string; json: PMJson; pageSetup?: PageSetup },
+  opts: { id: string; ownerId: string; ownerName: string; folderId: string | null; title: string; state: Uint8Array; preview: string },
 ): DocMeta {
-  const { state, preview } = buildDocState(opts.json, opts.title, opts.pageSetup);
+  const { state, preview } = opts;
   const now = nowIso();
   ctx.db
     .prepare(
@@ -272,16 +272,19 @@ export const register: RegisterFn = async (app, ctx) => {
     // ---- phase 2: persist
     const docId = nanoid(12);
     const title = parsed.title || titleFromFilename(file.filename);
-    const incoming = parsed.media.reduce((n, m) => n + m.size, 0);
-    if (incoming > 0) assertQuota(ctx.db, user.id, incoming); // 413 {usedBytes, quotaBytes}, nothing written
+    const built = buildDocState(parsed.json, title, parsed.pageSetup);
+    assertDocSize(built.state.length);
+    // text counts toward the quota too (media + the new document's state)
+    const incoming = parsed.media.reduce((n, m) => n + m.size, 0) + built.state.length;
+    assertQuota(ctx.db, user.id, incoming); // 413 {usedBytes, quotaBytes}, nothing written
 
     const removeFiles = await writeStagedMedia(ctx.config.uploadsDir, parsed.media);
     let meta: DocMeta;
     try {
       meta = tx(ctx.db, () => {
         // re-check inside the transaction: a concurrent upload may have used the space meanwhile
-        if (incoming > 0) assertQuota(ctx.db, user.id, incoming);
-        const m = insertDocument(ctx, { id: docId, ownerId: user.id, ownerName: user.name, folderId, title, json: parsed.json, pageSetup: parsed.pageSetup });
+        assertQuota(ctx.db, user.id, incoming);
+        const m = insertDocument(ctx, { id: docId, ownerId: user.id, ownerName: user.name, folderId, title, ...built });
         insertMediaRows(
           ctx.db,
           docId,

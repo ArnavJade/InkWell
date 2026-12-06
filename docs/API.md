@@ -69,7 +69,7 @@ Kinds (`NOTIFICATION_KINDS`): `share`, `access-request`, `access-resolved`, `men
 |---|---|---|---|
 | POST `/media?docId=` | multipart, field `file` (max `MAX_UPLOAD_BYTES` = 50 MB). Editor+ on `docId` | `MediaInfo` (201, `url: /api/media/:id`). 400 missing docId/file or empty; **413 file too large or storage quota exceeded** (quota error `details: {usedBytes, quotaBytes}`); **415** SVG, unrecognised type, or contents don't match declared MIME (magic-byte sniffing: png/jpeg/gif/webp/avif, mp4/mov/webm/mkv, mp3/wav/ogg/flac/m4a, pdf) | `routes/media.ts` |
 | GET `/media/:id` | – | file bytes; `Range` (206/416), `ETag` (304), `Cache-Control: private, immutable`, `nosniff`. Readable by the uploader or anyone with access to **any** doc linking the file; otherwise 404 | `routes/media.ts` |
-| GET `/storage` | – | `StorageUsage` `{usedBytes, quotaBytes (0 = unlimited), fileCount, byKind{image,video,audio,file}, largest[20] (with docs the caller can open)}` | `routes/storage.ts` |
+| GET `/storage` | – | `StorageUsage` `{usedBytes (media + owned documents + their versions + comments), quotaBytes (0 = unlimited), fileCount, byKind{image,video,audio,file} (media), largest[100] (media, with docs the caller can open), documentBytes, versionBytes, commentBytes, documentCount, largestDocs[100]}`. Document bytes are charged to the **owner** (trashed docs count) | `routes/storage.ts` |
 
 Quota = `users.quota_bytes`, else admin `defaultQuotaBytes` (default 5 GB). Usage counts media the user uploaded. Media↔doc links (`doc_media`) are added on upload, import, save, duplicate and restore, and removed only when the doc is deleted; unlinked media older than 24 h is garbage-collected (at startup and every 6 h). Files live in `DATA_DIR/uploads/YYYY/MM/<id>.<ext>`.
 
@@ -94,6 +94,7 @@ Quota = `users.quota_bytes`, else admin `defaultQuotaBytes` (default 5 GB). Usag
 | GET `/docs/:id/versions` | – (viewer+) | `VersionMeta[]` (newest first) | `collab/versions.ts` |
 | POST `/docs/:id/versions` | `createVersionSchema` (editor+) | `VersionMeta` (201) | `collab/versions.ts` |
 | PATCH `/docs/:id/versions/:vid` | `renameVersionSchema` (editor+) | `VersionMeta` (naming removes it from auto-prune) | `collab/versions.ts` |
+| DELETE `/docs/:id/versions/:vid` | – (**owner** only: versions count toward the owner's storage) | 204; 404 unknown version or not owner | `collab/versions.ts` |
 | GET `/docs/:id/versions/:vid/content` | – (viewer+) | `{ json: PMJson }` | `collab/versions.ts` |
 | POST `/docs/:id/versions/:vid/restore` | – (editor+) | `VersionMeta` of the "Before restore" snapshot; restore is a CRDT edit and bumps `meta.versionRev` | `collab/versions.ts` |
 | GET `/docs/:id/comments` | – (viewer+) | `CommentThread[]` | `collab/comments.ts` |
@@ -233,3 +234,7 @@ Composes everything in `apps/web/src/pages/editor/EditorPage.tsx`. Pieces in `ap
 
 - `StorageMeter()`: compact bar for the home sidebar, links to `/storage`
 - `StoragePage`: full page at `/storage` with quota bar, by-kind breakdown, largest files with document links and preview
+
+### Storage quota and document size (S7)
+- Over quota is **soft**: `POST /docs`, `POST /docs/:id/duplicate`, `POST /import`, `POST /docs/:id/versions` (charged to the doc owner) and media uploads return **413** `{details: {usedBytes, quotaBytes}}`; editing existing documents keeps working.
+- Document size cap `MAX_DOC_CHARS` (5,000,000, `@inkwell/shared`): import and duplicate of a larger document return **413** `{details: {maxChars}}` (checked as Yjs state > 1.2 bytes/char). Live edits are capped in the editor (`DocSizeLimit`: local growth past the cap is refused, deletions and remote changes always pass).

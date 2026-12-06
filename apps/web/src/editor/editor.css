@@ -1076,6 +1076,9 @@ button.ink-status__item:hover { background: var(--surface-hover); color: var(--t
 .ink-toc__empty { margin: 0; font-size: 12px; color: var(--muted); }
 @media print { .ink-toc__controls { display: none; } .ink-toc { border: 0; padding: 0; } }
 
+.ink-editor__quota { padding: 6px 16px; font-size: 13px; background: var(--danger-soft); color: var(--danger-fg); border-bottom: 1px solid var(--border); }
+.ink-editor__quota a { font-weight: 600; text-decoration: underline; }
+
 /* Very large documents (EditorPage toggles the class): the browser skips style/layout/paint for
    off-screen blocks. A full relayout of a 7,700-page doc drops from ~2-3.5 s to ~0.4 s. */
 .ProseMirror.ink-prose--large > * { content-visibility: auto; contain-intrinsic-size: auto 4lh; }

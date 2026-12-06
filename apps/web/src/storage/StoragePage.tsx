@@ -1,7 +1,8 @@
 /**
  * /storage — per-user storage management (Google Drive "Storage" style):
- * usage bar with a per-kind breakdown, files sorted by size, preview,
- * download and delete (only for files no document uses any more).
+ * usage bar with a breakdown (documents, version history, media kinds), the
+ * largest documents, files sorted by size, preview, download and delete (only
+ * for files no document uses any more).
  */
 import './storage.css';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -11,6 +12,7 @@ import { ArrowLeft, Download, Eye, ExternalLink, File as FileIcon, FileText, Fil
 import { Button, Dialog, DialogClose, EmptyState, IconButton, Logo, Skeleton, ThemeToggle, Tooltip, buttonClasses, cn } from '@/components/ui';
 import { toast } from '@/components/ui/toast';
 import { ApiError, api } from '@/lib/api';
+import type { StorageUsage } from '@inkwell/shared';
 import { KINDS, formatBytes, invalidateStorage, kindOfMime, useStorageUsage, type StorageFile, type StorageKind } from './useStorage';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -49,7 +51,8 @@ export default function StoragePage() {
   else
     body = (
       <>
-        <UsageCard usedBytes={data.usedBytes} quotaBytes={data.quotaBytes} byKind={data.byKind} fileCount={data.fileCount} />
+        <UsageCard data={data} />
+        <DocumentsSection docs={data.largestDocs} total={data.documentCount} />
         <FilesSection files={data.largest} total={data.fileCount} onPreview={setPreview} onDelete={setToDelete} />
       </>
     );
@@ -78,7 +81,9 @@ export default function StoragePage() {
         <div className="mx-auto flex max-w-5xl flex-col gap-6">
           <div>
             <h1 className="text-[22px] font-semibold tracking-[-0.015em]">Storage</h1>
-            <p className="mt-1 text-[13.5px] text-[var(--muted)]">Files you’ve uploaded to your documents count towards your storage.</p>
+            <p className="mt-1 text-[13.5px] text-[var(--muted)]">
+              Documents you own (with their version history and comments, including documents in the trash) and files you upload count towards your storage.
+            </p>
           </div>
           {body}
         </div>
@@ -92,7 +97,15 @@ export default function StoragePage() {
 
 // ---------------------------------------------------------------- usage
 
-function UsageCard({ usedBytes, quotaBytes, byKind, fileCount }: { usedBytes: number; quotaBytes: number; byKind: Record<StorageKind, number>; fileCount: number }) {
+type Segment = { key: string; label: string; bytes: number };
+
+function UsageCard({ data }: { data: StorageUsage }) {
+  const { usedBytes, quotaBytes, fileCount, documentCount } = data;
+  const segments: Segment[] = [
+    { key: 'documents', label: 'Documents', bytes: data.documentBytes + data.commentBytes },
+    { key: 'versions', label: 'Version history', bytes: data.versionBytes },
+    ...KINDS.map(({ kind, label }) => ({ key: kind, label, bytes: data.byKind[kind] })),
+  ];
   const hasQuota = quotaBytes > 0;
   // Segments are relative to the quota; without a quota they split the used total.
   const scale = hasQuota ? Math.max(quotaBytes, usedBytes) : usedBytes;
@@ -109,7 +122,7 @@ function UsageCard({ usedBytes, quotaBytes, byKind, fileCount }: { usedBytes: nu
         <span className="text-[14px] text-[var(--muted)]">{hasQuota ? `of ${formatBytes(quotaBytes)} used` : 'used · no storage limit'}</span>
         <span className="flex-1" />
         <span className="text-[13px] tabular-nums text-[var(--muted)]">
-          {fileCount} {fileCount === 1 ? 'file' : 'files'}
+          {documentCount} {documentCount === 1 ? 'document' : 'documents'} · {fileCount} {fileCount === 1 ? 'file' : 'files'}
         </span>
       </div>
 
@@ -123,13 +136,13 @@ function UsageCard({ usedBytes, quotaBytes, byKind, fileCount }: { usedBytes: nu
         aria-valuetext={hasQuota ? `${formatBytes(usedBytes)} of ${formatBytes(quotaBytes)} (${Math.round(percent)}%)` : `${formatBytes(usedBytes)} used`}
       >
         {scale > 0 &&
-          KINDS.map(({ kind, label }) =>
-            byKind[kind] > 0 ? (
+          segments.map(({ key, label, bytes }) =>
+            bytes > 0 ? (
               <div
-                key={kind}
-                className={`ink-storage-usage-bar__seg ink-kind--${kind}`}
-                style={{ width: `${Math.max((byKind[kind] / scale) * 100, 0.75)}%` }}
-                title={`${label}: ${formatBytes(byKind[kind])}`}
+                key={key}
+                className={`ink-storage-usage-bar__seg ink-kind--${key}`}
+                style={{ width: `${Math.max((bytes / scale) * 100, 0.75)}%` }}
+                title={`${label}: ${formatBytes(bytes)}`}
               />
             ) : null,
           )}
@@ -137,20 +150,78 @@ function UsageCard({ usedBytes, quotaBytes, byKind, fileCount }: { usedBytes: nu
       {level && (
         <p className={cn('mt-2 text-[12.5px] font-medium', level === 'danger' ? 'text-[var(--danger-fg)]' : 'text-[var(--storage-warning-fg)]')} role="status">
           {level === 'danger'
-            ? 'Your storage is almost full. Uploads will fail until you free up space.'
+            ? 'Your storage is almost full. Once it’s full you can’t create, copy or import documents, upload files or save named versions. Free up space by deleting documents (and emptying the trash), old named versions or unused files.'
             : `You’ve used ${Math.round(percent)}% of your storage.`}
         </p>
       )}
 
-      <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2" aria-label="Storage by file type">
-        {KINDS.map(({ kind, label }) => (
-          <li key={kind} className="flex items-center gap-2 text-[13px]">
-            <span className={`ink-storage-dot ink-kind--${kind}`} aria-hidden />
+      <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2" aria-label="Storage by type">
+        {segments.map(({ key, label, bytes }) => (
+          <li key={key} className="flex items-center gap-2 text-[13px]">
+            <span className={`ink-storage-dot ink-kind--${key}`} aria-hidden />
             <span className="text-[var(--text-2)]">{label}</span>
-            <span className="tabular-nums text-[var(--muted)]">{formatBytes(byKind[kind])}</span>
+            <span className="tabular-nums text-[var(--muted)]">{formatBytes(bytes)}</span>
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- documents
+
+function DocumentsSection({ docs, total }: { docs: StorageUsage['largestDocs']; total: number }) {
+  if (!docs.length) return null;
+  return (
+    <section aria-labelledby="storage-docs-heading">
+      <div className="mb-3 flex items-baseline gap-2">
+        <h2 id="storage-docs-heading" className="text-[15px] font-semibold">
+          Largest documents
+        </h2>
+        {total > docs.length && (
+          <span className="text-[12.5px] text-[var(--muted)]">
+            Showing the {docs.length} largest of {total}
+          </span>
+        )}
+      </div>
+      <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-sm)]">
+        <table className="ink-storage-table w-full text-[13px]">
+          <thead>
+            <tr>
+              <th scope="col">Document</th>
+              <th scope="col" className="text-right">
+                Content
+              </th>
+              <th scope="col" className="text-right">
+                Version history
+              </th>
+              <th scope="col" className="text-right">
+                Total <span className="sr-only">(sorted, largest first)</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {docs.map((d) => (
+              <tr key={d.id} data-testid="storage-doc-row">
+                <td>
+                  <span className="flex max-w-[26rem] items-center gap-2.5">
+                    <span className="ink-storage-kind-icon ink-kind--documents" aria-hidden>
+                      <FileText className="size-4" />
+                    </span>
+                    <Link to={`/d/${d.id}`} className="min-w-0 truncate font-medium text-[var(--text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--ring)]" title={d.title}>
+                      {d.title || 'Untitled document'}
+                    </Link>
+                    {d.trashed && <span className="shrink-0 rounded-full bg-[var(--surface-2)] px-1.5 py-px text-[11px] text-[var(--muted)]">In trash</span>}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap text-right tabular-nums text-[var(--text-2)]">{formatBytes(d.bytes)}</td>
+                <td className="whitespace-nowrap text-right tabular-nums text-[var(--text-2)]">{formatBytes(d.versionBytes)}</td>
+                <td className="whitespace-nowrap text-right tabular-nums text-[var(--text)]">{formatBytes(d.bytes + d.versionBytes)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

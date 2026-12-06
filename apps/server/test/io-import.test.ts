@@ -223,12 +223,12 @@ describe('import: media safety and Inkwell DOCX round trip', () => {
     expect((t.ctx.db.prepare('SELECT COUNT(*) AS n FROM documents').get() as { n: number }).n).toBe(docsBefore);
     expect(t.ctx.db.prepare('SELECT COUNT(*) AS n FROM media WHERE owner_id = ?').get(carol.user.id)).toEqual({ n: 0 });
 
-    // text-only imports carry no media and are not blocked by a full quota
-    const txt = await importAs(carol, 'note.txt', Buffer.from('still fine'));
-    expect(txt.statusCode).toBe(201);
+    // document text counts too (S7, user decision): a text-only import is blocked by a full quota
+    const txt = await importAs(carol, 'note.txt', Buffer.from('no longer free'));
+    expect(txt.statusCode).toBe(413);
 
-    // exactly at the limit is allowed
-    t.ctx.db.prepare('UPDATE users SET quota_bytes = ? WHERE id = ?').run(PNG.length, carol.user.id);
+    // room for the media and the document state → allowed
+    t.ctx.db.prepare('UPDATE users SET quota_bytes = ? WHERE id = ?').run(1_000_000, carol.user.id);
     expect((await importAs(carol, 'quota.docx', buf)).statusCode).toBe(201);
   });
 

@@ -9,7 +9,7 @@ import { requireUser } from '../auth/session.ts';
 import { notFound, parse, type AppContext, type RegisterFn } from '../lib/context.ts';
 import { requireDocRole } from '../lib/permissions.ts';
 import { replaceContent, stateToJSON } from '../lib/ydoc.ts';
-import { linkDocMediaFromJSON } from '../lib/mediaRefs.ts';
+import { assertQuota, linkDocMediaFromJSON } from '../lib/mediaRefs.ts';
 import { getVersion, getVersionState, insertVersion, listVersions } from './versionStore.ts';
 
 type DocParams = { id: string };
@@ -35,9 +35,11 @@ export const register: RegisterFn = async (app, ctx) => {
 
   app.post<{ Params: DocParams }>('/docs/:id/versions', async (req, reply) => {
     const user = requireUser(db, req);
-    requireDocRole(db, req.params.id, user.id, 'editor');
+    const access = requireDocRole(db, req.params.id, user.id, 'editor');
     const input = parse(createVersionSchema, req.body ?? {});
     const state = await currentState(ctx, req.params.id);
+    // versions are charged to the document owner
+    assertQuota(db, access.ownerId, state.length);
     const v = insertVersion(db, req.params.id, state, { name: input.name || null, auto: false, authorId: user.id });
     return reply.code(201).send(v);
   });
@@ -56,6 +58,15 @@ export const register: RegisterFn = async (app, ctx) => {
       req.params.id,
     );
     return getVersion(db, req.params.id, req.params.vid)!;
+  });
+
+  // Versions are charged to the owner's storage, so the owner can delete them (auto or named).
+  app.delete<{ Params: VersionParams }>('/docs/:id/versions/:vid', async (req, reply) => {
+    const user = requireUser(db, req);
+    requireDocRole(db, req.params.id, user.id, 'owner');
+    const r = db.prepare('DELETE FROM doc_versions WHERE id = ? AND doc_id = ?').run(req.params.vid, req.params.id);
+    if (!Number(r.changes)) throw notFound('Version not found');
+    return reply.code(204).send();
   });
 
   app.get<{ Params: VersionParams }>('/docs/:id/versions/:vid/content', async (req) => {

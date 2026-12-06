@@ -20,7 +20,7 @@ import { forbidden, notFound, parse, type AppContext, type RegisterFn } from '..
 import { canDownload, effectiveLinkRole, isExpired, requireDocRole } from '../lib/permissions.ts';
 import { htmlToYUpdate, textPreview, ydocFromState } from '../lib/ydoc.ts';
 import { getTemplate } from './templates.ts';
-import { copyDocMedia, linkDocMediaFromJSON } from '../lib/mediaRefs.ts';
+import { assertDocSize, assertQuota, copyDocMedia, linkDocMediaFromJSON } from '../lib/mediaRefs.ts';
 import { stateToJSON } from '../lib/ydoc.ts';
 
 export const TRASH_RETENTION_MS = 30 * 86_400_000;
@@ -266,6 +266,8 @@ export const register: RegisterFn = async (app, ctx: AppContext) => {
     const me = requireUser(db, req);
     const input = parse(createDocSchema, req.body ?? {});
     const tpl = input.template ? getTemplate(input.template) : null;
+    // soft quota: an owner who is already full can't create more (editing existing docs still works)
+    assertQuota(db, me.id, (input.html ?? tpl?.html ?? '').length + 1);
     const id = createDocument(db, {
       ownerId: me.id,
       title: input.title || tpl?.title,
@@ -334,6 +336,8 @@ export const register: RegisterFn = async (app, ctx: AppContext) => {
       const row = db.prepare('SELECT ydoc_state FROM documents WHERE id = ?').get(id) as { ydoc_state: Uint8Array | null } | undefined;
       state = row?.ydoc_state ?? null;
     }
+    assertDocSize(state?.length ?? 0);
+    assertQuota(db, me.id, state?.length ?? 1);
     const folder = src.role === 'owner'
       ? ((db.prepare('SELECT folder_id FROM documents WHERE id = ?').get(id) as { folder_id: string | null }).folder_id)
       : null;

@@ -130,6 +130,7 @@ export default function DocsPanel() {
             <td className={`${tdClass} whitespace-nowrap text-right tabular-nums`}>
               {formatBytes(d.sizeBytes)}
               {d.mediaBytes > 0 && <div className="text-[11.5px] text-[var(--muted)]">+ {formatBytes(d.mediaBytes)} media</div>}
+              {d.versionBytes > 0 && <div className="text-[11.5px] text-[var(--muted)]">+ {formatBytes(d.versionBytes)} versions</div>}
             </td>
             <td className={`${tdClass} whitespace-nowrap`} title={fmtDateTime(d.updatedAt)}>
               {fmtDate(d.updatedAt)}

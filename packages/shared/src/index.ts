@@ -210,12 +210,26 @@ export const markNotificationsSchema = z.object({ ids: z.array(z.string()).max(5
 
 // ---------------------------------------------------------------- storage (M2)
 export interface StorageUsage {
+  /** media + documents + version history + comments (everything charged to the user) */
   usedBytes: number;
   quotaBytes: number; // 0 = unlimited
+  /** media files only */
   fileCount: number;
+  /** media only */
   byKind: Record<'image' | 'video' | 'audio' | 'file', number>;
   largest: Array<{ id: string; name: string; mime: string; size: number; createdAt: string; docs: Array<{ id: string; title: string }> }>;
+  /** live content of documents the user owns (trashed included) */
+  documentBytes: number;
+  /** version-history snapshots of documents the user owns */
+  versionBytes: number;
+  /** comment text on documents the user owns */
+  commentBytes: number;
+  documentCount: number;
+  largestDocs: Array<{ id: string; title: string; bytes: number; versionBytes: number; trashed: boolean }>;
 }
+
+/** Hard cap on document text (Docs caps at 1.02M chars; Inkwell is more generous). */
+export const MAX_DOC_CHARS = 5_000_000;
 
 // ---------------------------------------------------------------- admin (M2)
 export interface AdminSettings {
@@ -266,6 +280,8 @@ export interface AdminDoc {
   collaboratorCount: number;
   sizeBytes: number;
   mediaBytes: number;
+  /** version-history snapshots */
+  versionBytes: number;
   trashedAt: string | null;
   createdAt: string;
   updatedAt: string;

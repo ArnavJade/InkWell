@@ -24,6 +24,7 @@ import { FindReplace } from './findReplace';
 import { SlashCommand } from './slashCommand';
 import { InkMention } from './mention';
 import { InkShortcuts } from './shortcuts';
+import { DocSizeLimit } from './docSizeLimit';
 
 type Lowlight = ReturnType<typeof import('lowlight').createLowlight>;
 
@@ -84,6 +85,7 @@ export function buildExtensions(o: BuildOptions): AnyExtension[] {
       },
     }),
     CharacterCount,
+    DocSizeLimit,
     Typography,
     Focus.configure({ className: 'has-focus', mode: 'shallowest' }),
     FileHandler.configure({
