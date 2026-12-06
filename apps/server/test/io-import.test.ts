@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { nanoid } from 'nanoid';
 import { setup } from './helpers.ts';
 import { stateToJSON, ydocFromState } from '../src/lib/ydoc.ts';
-import { buildDocState } from '../src/io/routes.ts';
+import { assertUnzippedSize, buildDocState } from '../src/io/routes.ts';
 import { pageSetupFromDoc } from '../src/io/pageSetup.ts';
 import { collectOrphanMedia, ORPHAN_GRACE_MS } from '../src/routes/storage.ts';
 import type { PageSetup } from '@inkwell/shared';
@@ -247,5 +247,16 @@ describe('import: media safety and Inkwell DOCX round trip', () => {
     expect(uploadFiles(t)).toEqual(filesBefore);
     expect((t.ctx.db.prepare('SELECT COUNT(*) AS n FROM documents').get() as { n: number }).n).toBe(docsBefore);
     expect((t.ctx.db.prepare('SELECT COUNT(*) AS n FROM media').get() as { n: number }).n).toBe(mediaBefore);
+  });
+});
+
+describe('import: zip-bomb guard', () => {
+  it('rejects a zip whose entries inflate past the cap, whatever the declared sizes say', async () => {
+    const JSZip = (await import('jszip')).default;
+    const build = new JSZip();
+    build.file('word/document.xml', Buffer.alloc(5 * 1024 * 1024)); // 5 MB of zeros deflates to a few KB
+    const zip = await JSZip.loadAsync(await build.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+    expect(() => assertUnzippedSize(zip, 1024 * 1024)).toThrow(/unpacks to more than 1 MB/);
+    expect(() => assertUnzippedSize(zip, 10 * 1024 * 1024)).not.toThrow();
   });
 });

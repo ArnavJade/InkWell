@@ -10,6 +10,7 @@
  *     transaction fails the files written in this request are removed.
  */
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 import { EXPORT_FORMATS, IMPORT_EXTENSIONS, MAX_UPLOAD_BYTES, type DocMeta, type PageSetup } from '@inkwell/shared';
@@ -43,6 +44,28 @@ const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 const MAX_DOCX_IMAGE_BYTES = 25 * 1024 * 1024;
 /** Upper bound on decompressed media per import (zip-bomb guard). */
 const MAX_IMPORT_MEDIA_BYTES = 200 * 1024 * 1024;
+/** Upper bound on everything a .docx unpacks to, checked before JSZip or mammoth inflate it. */
+const MAX_UNZIPPED_BYTES = 250 * 1024 * 1024;
+
+/**
+ * Zip-bomb guard: inflate every entry with a hard output cap, so memory stays bounded even when the
+ * zip's declared sizes are forged. Uses JSZip's loaded entry data (`_data`): no public API exposes it.
+ */
+export function assertUnzippedSize(zip: JSZipType, max = MAX_UNZIPPED_BYTES) {
+  let total = 0;
+  for (const f of Object.values(zip.files)) {
+    const d = (f as unknown as { _data?: { compressedContent?: Uint8Array; compression?: { magic: string } } })._data;
+    if (!d?.compressedContent) continue;
+    const raw = Buffer.from(d.compressedContent);
+    try {
+      total += d.compression?.magic === '\x08\x00' ? zlib.inflateRawSync(raw, { maxOutputLength: max - total + 1 }).length : raw.length;
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+      total = max + 1; // output cap hit
+    }
+    if (total > max) throw badRequest(`This file unpacks to more than ${Math.round(max / 1024 / 1024)} MB`);
+  }
+}
 
 /** Build the Yjs state for a sanitized PM document, with the title (and optional page setup) in the meta map. */
 export function buildDocState(json: PMJson, title: string, pageSetup?: PageSetup): { state: Uint8Array; preview: string } {
@@ -248,6 +271,7 @@ export const register: RegisterFn = async (app, ctx) => {
       if (ext === '.docx') {
         const JSZip = (await import('jszip')).default;
         const zip = await JSZip.loadAsync(file.data);
+        assertUnzippedSize(zip);
         const inkwellDoc = zip.file('inkwell/document.json');
         parsed = inkwellDoc ? await parseInkwellDocx(zip, await inkwellDoc.async('text')) : await parseForeignDocx(file.data);
       } else if (ext === '.md' || ext === '.markdown') {
