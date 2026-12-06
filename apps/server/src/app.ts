@@ -40,7 +40,8 @@ export async function buildApp(overrides: Partial<Config> = {}): Promise<{ app: 
   const app = Fastify({
     logger: process.env.NODE_ENV === 'test' ? false : { level: process.env.LOG_LEVEL ?? 'info' },
     bodyLimit: 10 * 1024 * 1024,
-    trustProxy: true,
+    // Trusting every hop would let clients pick their own IP via X-Forwarded-For (rate-limit bypass).
+    trustProxy: config.trustProxy || false,
   });
 
   await app.register(cookie);

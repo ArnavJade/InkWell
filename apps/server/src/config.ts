@@ -12,6 +12,8 @@ export interface Config {
   dbFile: string;
   sessionTtlMs: number;
   isProd: boolean;
+  /** addresses of reverse proxies whose X-Forwarded-For is trusted (Fastify trustProxy list); '' = none */
+  trustProxy: string;
   /** absolute path of the built SPA (served in production) */
   webDist: string;
   ai: { baseUrl: string; apiKey: string; model: string; mock: boolean };
@@ -32,6 +34,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     dbFile: path.join(dataDir, 'inkwell.db'),
     sessionTtlMs: Number(env.SESSION_TTL_DAYS ?? 30) * 86_400_000,
     isProd: env.NODE_ENV === 'production',
+    trustProxy: env.TRUST_PROXY ?? '',
     webDist: path.resolve(root, 'apps/web/dist'),
     ai: {
       baseUrl: (env.AI_BASE_URL ?? 'https://api.openai.com/v1').replace(/\/$/, ''),

@@ -1,5 +1,9 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setup } from './helpers.ts';
+import { buildApp } from '../src/app.ts';
 import { safeNext } from '../src/auth/routes.ts';
 
 let t: Awaited<ReturnType<typeof setup>>;
@@ -88,5 +92,25 @@ describe('auth', () => {
     expect(emails).not.toContain('bob@example.com');
     const anon = await t.app.inject({ method: 'GET', url: '/api/users/search?q=bob' });
     expect(anon.statusCode).toBe(401);
+  });
+});
+
+describe('client IP (rate-limit key)', () => {
+  const ipFor = async (trustProxy: string, xff: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkwell-ip-'));
+    const { app } = await buildApp({ dataDir: dir, webDist: path.join(dir, 'no-web'), trustProxy } as any);
+    app.get('/ip', async (req) => req.ip);
+    try {
+      return (await app.inject({ method: 'GET', url: '/ip', headers: { 'x-forwarded-for': xff } })).body;
+    } finally {
+      await app.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('ignores X-Forwarded-For without a proxy and trusts only the configured proxy address', async () => {
+    expect(await ipFor('', '6.6.6.6')).toBe('127.0.0.1');
+    // the proxy (loopback) appended the real client 9.9.9.9; the client-written 6.6.6.6 is ignored
+    expect(await ipFor('loopback', '6.6.6.6, 9.9.9.9')).toBe('9.9.9.9');
   });
 });
