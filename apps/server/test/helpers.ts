@@ -8,10 +8,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { buildApp } from '../src/app.ts';
+import type { Config } from '../src/config.ts';
 
-export async function setup() {
+export async function setup(overrides: Partial<Config> = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkwell-test-'));
-  const { app, ctx } = await buildApp({ dataDir: dir, webDist: path.join(dir, 'no-web') } as any);
+  const { app, ctx } = await buildApp({ dataDir: dir, webDist: path.join(dir, 'no-web'), ...overrides } as any);
   await app.ready();
   const register = async (name: string) => {
     const email = `${name}@example.com`;

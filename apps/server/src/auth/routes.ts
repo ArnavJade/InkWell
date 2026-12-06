@@ -162,12 +162,14 @@ export const register: RegisterFn = async (app, ctx) => {
       const byEmail = findByEmail(ctx, email);
       if (byEmail) {
         if (byEmail.suspended_at) return null;
-        // Link Google to the existing account (Google verified the email).
-        db.prepare('UPDATE users SET google_sub = ?, avatar_url = COALESCE(avatar_url, ?) WHERE id = ?').run(
+        // Link Google to the existing account (Google verified the email). Sign-up never verified it,
+        // so whoever set the password may not own this inbox: drop the password and its sessions.
+        db.prepare('UPDATE users SET google_sub = ?, avatar_url = COALESCE(avatar_url, ?), password_hash = NULL WHERE id = ?').run(
           claims.sub,
           claims.picture ?? null,
           byEmail.id,
         );
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(byEmail.id);
         return byEmail.id;
       }
       if (!getSettings(db).signupAllowed) return null;
