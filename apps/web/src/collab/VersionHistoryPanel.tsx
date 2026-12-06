@@ -8,21 +8,26 @@
  * REST (apps/server/src/collab/versions.ts): list, create (POST {name}),
  * rename (PATCH {name|null}), content (GET → { json }), restore, delete (owner
  * only: versions count toward the owner's storage). The preview is rendered from the snapshot's ProseMirror JSON
- * through the shared schema (`generateHTML`), never from server HTML.
+ * through the shared schema (./previewRender), never from server HTML.
+ *
+ * "Show changes" (default on) compares the selected version with the one saved
+ * before it, git-diff style (./versionDiff): added words/blocks/media in green,
+ * removed ones struck through in red, both shown in place.
  *
  * Accessibility: Radix Dialog gives the focus trap, Escape-to-close and focus
  * return to the opener; the restore confirmation is a nested Radix Dialog.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import * as D from '@radix-ui/react-dialog';
-import { generateHTML, type JSONContent } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Bookmark, Check, FileClock, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import type * as Y from 'yjs';
 import { YMETA_MAP, type Role, type VersionMeta } from '@inkwell/shared';
-import { getSchemaExtensions } from '@inkwell/schema';
 import { api } from '@/lib/api';
 import { Avatar, Button, Dialog, IconButton, Spinner, cn, toast } from '@/components/ui';
+import { isTextblock, renderVersion } from './previewRender';
+import { diffDocs } from './versionDiff';
 
 export interface VersionHistoryPanelProps {
   docId: string;
@@ -33,18 +38,6 @@ export interface VersionHistoryPanelProps {
 
 interface VersionContent {
   json: JSONContent;
-}
-
-// Headless schema without collaboration: generateHTML only needs node/mark specs.
-let schemaExtensions: ReturnType<typeof getSchemaExtensions> | null = null;
-const extensions = () => (schemaExtensions ??= getSchemaExtensions());
-
-function renderSnapshot(json: JSONContent): { html: string } | { error: string } {
-  try {
-    return { html: generateHTML(json, extensions()) };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : 'Unknown error' };
-  }
 }
 
 // ---------------------------------------------------------------- date helpers
@@ -115,8 +108,10 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
   const [namingCurrent, setNamingCurrent] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [toDelete, setToDelete] = useState<VersionMeta | null>(null);
+  const [showChanges, setShowChanges] = useState(true);
   const isOwner = role === 'owner';
   const listRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLElement>(null);
 
   const versionsQuery = useQuery({
     queryKey: versionsKey,
@@ -131,13 +126,36 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
   }, [versions, chosenId]);
   const selectedId = selected?.id ?? null;
 
-  const contentQuery = useQuery({
-    queryKey: ['version-content', docId, selectedId],
-    queryFn: () => api.get<VersionContent>(`/api/docs/${docId}/versions/${selectedId}/content`),
-    enabled: !!selectedId,
+  // Versions are newest first: the one saved before the selected one is next in the list.
+  const previous = (selected && versions?.[versions.indexOf(selected) + 1]) || null;
+  const previousId = showChanges ? (previous?.id ?? null) : null;
+
+  const contentOf = (id: string | null) => ({
+    queryKey: ['version-content', docId, id],
+    queryFn: () => api.get<VersionContent>(`/api/docs/${docId}/versions/${id}/content`),
+    enabled: !!id,
     staleTime: Infinity, // snapshots are immutable
   });
-  const preview = useMemo(() => (contentQuery.data ? renderSnapshot(contentQuery.data.json) : null), [contentQuery.data]);
+  const contentQuery = useQuery(contentOf(selectedId));
+  const previousQuery = useQuery(contentOf(previousId));
+  const previousJson = previousId ? previousQuery.data?.json : undefined;
+
+  // If the older version can't be loaded, fall back to the plain preview.
+  const compared = useMemo(() => {
+    const json = contentQuery.data?.json;
+    if (!json) return null;
+    if (!previousJson) return { doc: json, diff: null };
+    const diff = diffDocs(previousJson, json, isTextblock);
+    return { doc: diff.doc, diff };
+  }, [contentQuery.data, previousJson]);
+  const preview = useMemo(() => (compared ? renderVersion(compared.doc) : null), [compared]);
+  const loadingPreview = contentQuery.isPending || (!!previousId && previousQuery.isPending);
+
+  // Bring the first change into view (long documents).
+  useEffect(() => {
+    if (!compared?.diff) return;
+    previewRef.current?.querySelector('.ink-diff-ins, .ink-diff-del, [data-diff]')?.scrollIntoView({ block: 'center' });
+  }, [compared, preview]);
 
   // Another collaborator restored a version: refresh the list.
   useEffect(() => {
@@ -261,6 +279,12 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
                   <span className="ink-version-history__topbar-name">Version history</span>
                 )}
               </div>
+              {previous && (
+                <label className="ink-version-history__changes-toggle">
+                  <input type="checkbox" checked={showChanges} onChange={(e) => setShowChanges(e.target.checked)} />
+                  Show changes
+                </label>
+              )}
               {canManage && (
                 <Button
                   variant="primary"
@@ -284,7 +308,7 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
                       <p>No versions yet</p>
                     </div>
                   )
-                ) : contentQuery.isPending ? (
+                ) : loadingPreview ? (
                   <div className="ink-version-preview__loading">
                     <Spinner size={20} label="Loading preview" /> Loading preview…
                   </div>
@@ -296,13 +320,31 @@ export function VersionHistoryPanel({ docId, ydoc, role, onClose }: VersionHisto
                     </Button>
                   </div>
                 ) : (
-                  <article
-                    className="ink-version-preview"
-                    aria-label={`Contents of ${versionTitle(selected)}`}
-                    onClick={openPreviewLink}
-                    // Generated from ProseMirror JSON through the shared schema; never raw server HTML.
-                    dangerouslySetInnerHTML={{ __html: preview.html }}
-                  />
+                  <>
+                    {compared?.diff && previous && (
+                      <p className="ink-version-diff-summary" role="status">
+                        {compared.diff.added || compared.diff.removed ? (
+                          <>
+                            <span className="ink-version-diff-summary__ins">+{compared.diff.added}</span>
+                            <span className="ink-version-diff-summary__del">−{compared.diff.removed}</span>
+                            <span>
+                              compared with {versionTitle(previous)}
+                            </span>
+                          </>
+                        ) : (
+                          <span>No changes since {versionTitle(previous)}</span>
+                        )}
+                      </p>
+                    )}
+                    <article
+                      ref={previewRef}
+                      className="ink-version-preview"
+                      aria-label={`Contents of ${versionTitle(selected)}`}
+                      onClick={openPreviewLink}
+                      // Generated from ProseMirror JSON through the shared schema; never raw server HTML.
+                      dangerouslySetInnerHTML={{ __html: preview.html }}
+                    />
+                  </>
                 )}
               </section>
 

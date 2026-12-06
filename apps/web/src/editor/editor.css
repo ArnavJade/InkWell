@@ -2509,6 +2509,61 @@ span.ink-media__broken { min-height: 0; min-width: 0; padding: 6px 10px; flex-di
   background: var(--paper);
   box-shadow: 0 0 0 1px var(--border), var(--shadow-md);
 }
+
+/* "Show changes": git-style diff against the previous version. Fixed green/red,
+ * unlike suggestions (author colour). Blocks get a gutter bar; media an outline. */
+.ink-version-history__changes-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ink-version-diff-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 8.5in;
+  margin: 0 auto 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ink-version-diff-summary__ins { color: var(--ins); font-weight: 600; }
+.ink-version-diff-summary__del { color: var(--del); font-weight: 600; }
+.ink-version-preview .ink-diff-ins {
+  color: inherit;
+  background: var(--ins-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--ins);
+  text-underline-offset: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.ink-version-preview .ink-diff-del {
+  color: color-mix(in oklab, var(--del) 65%, var(--text));
+  background: var(--del-soft);
+  text-decoration: line-through;
+  text-decoration-color: var(--del);
+}
+.ink-version-preview [data-diff='ins'] { background: var(--ins-soft); box-shadow: -6px 0 0 var(--ins); }
+.ink-version-preview [data-diff='del'] {
+  background: var(--del-soft);
+  box-shadow: -6px 0 0 var(--del);
+  text-decoration: line-through;
+  text-decoration-color: var(--del);
+}
+.ink-version-preview [data-diff='mod'] { box-shadow: -6px 0 0 var(--warning); }
+.ink-version-preview :is(img, video, audio, iframe, figure, [data-type])[data-diff] {
+  outline: 2px solid var(--ins);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.ink-version-preview :is(img, video, audio, iframe, figure, [data-type])[data-diff='del'] { outline-color: var(--del); }
+.ink-version-preview :is(img, video, audio, iframe, figure, [data-type])[data-diff='mod'] { outline-color: var(--warning); }
+.ink-version-preview [data-diff='del'] :is(img, video, audio, iframe),
+.ink-version-preview :is(img, video, audio, iframe)[data-diff='del'] { opacity: 0.5; }
 .ink-version-preview__loading,
 .ink-version-preview__empty {
   display: flex;
