@@ -69,7 +69,7 @@ export const register: RegisterFn = async (app, ctx) => {
     const passwordHash = await hashPassword(input.password);
     const id = nanoid();
     try {
-      const admin = shouldBeAdmin(db, input.email) ? 1 : 0;
+      const admin = shouldBeAdmin(db, input.email, config.isProd) ? 1 : 0;
       db.prepare('INSERT INTO users (id, email, name, password_hash, created_at, is_admin, last_login_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
         id,
         input.email,
@@ -181,7 +181,7 @@ export const register: RegisterFn = async (app, ctx) => {
         claims.picture ?? null,
         claims.sub,
         nowIso(),
-        shouldBeAdmin(db, email) ? 1 : 0,
+        shouldBeAdmin(db, email, config.isProd) ? 1 : 0,
       );
       return id;
     });

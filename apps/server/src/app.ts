@@ -34,7 +34,7 @@ export async function buildApp(overrides: Partial<Config> = {}): Promise<{ app: 
   const config = loadConfig(overrides);
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   const db = openDb(config.dbFile);
-  reconcileAdmins(db);
+  reconcileAdmins(db, config.isProd);
   const ctx: AppContext = { config, db };
 
   const app = Fastify({

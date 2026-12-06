@@ -96,21 +96,23 @@ export function adminEmails(): Set<string> {
 }
 
 /**
- * Should a newly-created user be an admin? Yes if listed in ADMIN_EMAILS,
- * or when there is no admin yet (first user bootstraps the platform).
+ * Should a newly-created user be an admin? Yes if listed in ADMIN_EMAILS.
+ * Outside production the first user also becomes admin (dev bootstrap); in
+ * production that would hand the platform to whoever signs up first.
  */
-export function shouldBeAdmin(db: DB, email: string): boolean {
+export function shouldBeAdmin(db: DB, email: string, isProd: boolean): boolean {
   if (adminEmails().has(email.toLowerCase())) return true;
+  if (isProd) return false;
   const any = db.prepare('SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1').get();
   return !any;
 }
 
-/** Ensure env-listed admins and at least one admin exist (run at startup). */
-export function reconcileAdmins(db: DB) {
+/** Ensure env-listed admins exist, and outside production at least one admin (run at startup). */
+export function reconcileAdmins(db: DB, isProd: boolean) {
   const emails = [...adminEmails()];
   for (const e of emails) db.prepare('UPDATE users SET is_admin = 1 WHERE email = ?').run(e);
   const any = db.prepare('SELECT 1 FROM users WHERE is_admin = 1 LIMIT 1').get();
-  if (!any) {
+  if (!any && !isProd) {
     const first = db.prepare('SELECT id FROM users WHERE suspended_at IS NULL ORDER BY created_at LIMIT 1').get() as { id: string } | undefined;
     if (first) db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(first.id);
   }

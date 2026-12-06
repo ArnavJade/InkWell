@@ -30,7 +30,7 @@ Inkwell is a fast, self-hostable collaborative document editor in the style of G
 - **Export**: DOCX (with embedded media + lossless round-trip via `inkwell/` part), PDF (server-side headless Chromium), EPUB, Markdown, HTML, TXT.
 - **Storage**: Per-user quotas, usage breakdown, orphan garbage collection, file preview.
 - **Admin dashboard** (metadata-only, Google Workspace model):
-  - First registered user or `ADMIN_EMAILS` become admins.
+  - `ADMIN_EMAILS` become admins; outside production the first registered user does too.
   - User management: suspend/unsuspend, admin role, quota, sign out everywhere, transfer/delete documents.
   - Document metadata: disable link, trash/restore, transfer ownership.
   - Sharing & policy: link sharing, max link role, allowed domains, default quota.
@@ -47,7 +47,7 @@ Inkwell is a fast, self-hostable collaborative document editor in the style of G
 - **Per-document sharing, Google style**: add people as Viewer, Commenter or Editor (optional expiry, notify + message); general access *Restricted* or *Anyone with the link* with a link role of Viewer, Commenter or Editor. Link visitors open the document **under their own Inkwell account** and never get more than the link role. Owner settings: "Editors can share" and "Restrict download/print/copy" (enforced server-side). Ownership transfer.
 - **Access requests**: users without (enough) access see a "You need access" page or a "Request edit access" button. The owner (and editors, when they can share) approve or deny from the Share dialog; approval upgrades the requester's open editor **live**, without a reload.
 - **Notifications**: in-app bell for shares, access requests/decisions, @mentions, comment replies and ownership transfers.
-- **Admin console at `/admin`**: overview, users, documents, policy and audit log. Admins are the users listed in `ADMIN_EMAILS` or, when no admin exists, the **first registered user**. The model is **metadata-only**: admins manage users (suspend, admin role, quota, sign out everywhere, transfer/delete), documents (disable link, trash/restore, transfer) and policy (sign-ups, link sharing, max link role, allowed domains, default quota), but cannot open document content unless it is shared with them. The last active admin can't be removed. Every action is audited.
+- **Admin console at `/admin`**: overview, users, documents, policy and audit log. Admins are the users listed in `ADMIN_EMAILS` or, outside production when no admin exists, the **first registered user**. The model is **metadata-only**: admins manage users (suspend, admin role, quota, sign out everywhere, transfer/delete), documents (disable link, trash/restore, transfer) and policy (sign-ups, link sharing, max link role, allowed domains, default quota), but cannot open document content unless it is shared with them. The last active admin can't be removed. Every action is audited.
 
 See [docs/API.md](docs/API.md) for the REST and WebSocket contracts.
 
@@ -70,7 +70,7 @@ NODE_ENV=production pnpm start   # serves the SPA (apps/web/dist), the API and /
 
 In production set `WEB_ORIGIN` to the public URL (e.g. `https://docs.example.com`); session cookies are marked `Secure` when `NODE_ENV=production`.
 
-The first account you register becomes the administrator (or list admins in `ADMIN_EMAILS`); open `/admin` to manage users and policy.
+In development the first account you register becomes the administrator; in production (`NODE_ENV=production`) list admins in `ADMIN_EMAILS`; open `/admin` to manage users and policy.
 
 ### PDF export (Chromium)
 
@@ -88,7 +88,7 @@ The server reads `.env` from the repository root (`tsx --env-file-if-exists`). C
 | `SESSION_TTL_DAYS` | 30 | Session cookie lifetime |
 | `NODE_ENV` | – | `production` enables `Secure` cookies; `test` disables logging and rate limits |
 | `LOG_LEVEL` | info | Fastify/pino log level |
-| `ADMIN_EMAILS` | – | Comma-separated admin emails (case-insensitive), re-applied at every start. If no admin exists, the first registered user becomes admin |
+| `ADMIN_EMAILS` | – | Comma-separated admin emails (case-insensitive), applied at sign-up and every start. Outside production, if no admin exists, the first registered user becomes admin |
 | `PDF_CHROMIUM_PATH` | – | Path to a Chromium/Chrome executable for PDF export. If unset (or the path doesn't exist) the Playwright-managed Chromium is used; if none can be launched, PDF falls back to browser print |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` | https://api.openai.com/v1 / – / gpt-4o-mini | Any OpenAI-compatible endpoint (DeepSeek, OpenRouter, Ollama at `http://localhost:11434/v1`, …). No key → built-in mock provider |
 | `AI_MOCK` | – | `1` forces the mock AI provider even with a key |

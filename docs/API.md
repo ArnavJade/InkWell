@@ -18,7 +18,7 @@ Every builder must follow these contracts. Types and zod schemas are in `package
 |---|---|---|---|
 | GET `/auth/config` | – (public) | `AuthConfig` (`google`, `ai`, `signupAllowed`, `pdf:true`) | `auth/routes.ts` |
 | GET `/auth/me` | – (public) | `MeResponse` (`{user:null}` when signed out; never 401). `user.isAdmin` set for admins | `auth/routes.ts` |
-| POST `/auth/register` | `registerSchema` | `{user}` (201) + Set-Cookie. 409 email exists; **403 when sign-ups are disabled by admin policy**. First user / `ADMIN_EMAILS` become admin. Rate-limited | `auth/routes.ts` |
+| POST `/auth/register` | `registerSchema` | `{user}` (201) + Set-Cookie. 409 email exists; **403 when sign-ups are disabled by admin policy**. `ADMIN_EMAILS` (and, outside production, the first user) become admin. Rate-limited | `auth/routes.ts` |
 | POST `/auth/login` | `loginSchema` | `{user}` + Set-Cookie. 401 bad credentials; **403 suspended account**. Rate-limited | `auth/routes.ts` |
 | POST `/auth/logout` | – | 204 | `auth/routes.ts` |
 | GET `/auth/google?next=/path` | – | 302 to Google (404 if not configured). Rate-limited | `auth/routes.ts` |
@@ -112,7 +112,7 @@ Quota = `users.quota_bytes`, else admin `defaultQuotaBytes` (default 5 GB). Usag
 
 ### Admin console (M2, metadata-only)
 
-Decision D4. All routes call `requireAdmin` → 401 signed out, **403 `Administrator access required`** for non-admins. Admins are users listed in `ADMIN_EMAILS` (re-applied at every startup) or the first registered user when no admin exists. Admins see document **metadata only** and cannot open content unless it is shared with them. Every mutation runs in a transaction and writes an audit entry. Paging: `page` (default 1), `pageSize` 1–100 (default 25).
+Decision D4. All routes call `requireAdmin` → 401 signed out, **403 `Administrator access required`** for non-admins. Admins are users listed in `ADMIN_EMAILS` (applied at sign-up and every startup) or, outside production, the first registered user when no admin exists. Admins see document **metadata only** and cannot open content unless it is shared with them. Every mutation runs in a transaction and writes an audit entry. Paging: `page` (default 1), `pageSize` 1–100 (default 25).
 
 | Method & path | Body / query | Response | Owner |
 |---|---|---|---|

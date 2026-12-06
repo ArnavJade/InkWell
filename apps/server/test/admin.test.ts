@@ -258,3 +258,22 @@ describe('audit log', () => {
     expect((await auditFor('user.register')).length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('admin bootstrap in production', () => {
+  it('nobody becomes admin by signing up first; ADMIN_EMAILS still apply', async () => {
+    const prev = process.env.ADMIN_EMAILS;
+    process.env.ADMIN_EMAILS = 'boss@example.com';
+    const p = await setup({ isProd: true });
+    try {
+      const first = await p.register('stranger');
+      const boss = await p.register('boss');
+      const me = (who: { headers: Record<string, string> }) => p.app.inject({ method: 'GET', url: '/api/auth/me', headers: who.headers });
+      expect((await me(first)).json().user.isAdmin).toBe(false);
+      expect((await me(boss)).json().user.isAdmin).toBe(true);
+    } finally {
+      await p.close();
+      if (prev === undefined) delete process.env.ADMIN_EMAILS;
+      else process.env.ADMIN_EMAILS = prev;
+    }
+  });
+});
