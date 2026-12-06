@@ -45,6 +45,10 @@ const VersionHistoryPanel = lazy(() => import('@/collab/VersionHistoryPanel').th
 const AiChatPanel = lazy(() => import('@/ai/AiChatPanel').then((m) => ({ default: m.AiChatPanel })));
 
 const lowlight = createLowlight(common);
+/** Top-level blocks (~200 pages) above which off-screen rendering is skipped. */
+const LARGE_DOC_BLOCKS = 1000;
+/** ~500 words of 11pt text on a Letter page (measured: 3,180 chars/page). */
+const CHARS_PER_PAGE = 3000;
 
 // ------------------------------------------------------------------ 1. access
 
@@ -158,13 +162,16 @@ function EditorView({ docId, doc, user, session }: ViewProps) {
       editable,
       shouldRerenderOnTransaction: false,
       editorProps: {
-        attributes: {
-          class: 'ink-prose',
+        // A function of state so the "large" class lands in the same DOM update as the content:
+        // adding content-visibility to blocks that were already laid out costs ~0.5 ms each
+        // (≈20 s+ for a 7,700-page doc).
+        attributes: (state) => ({
+          class: state.doc.childCount > LARGE_DOC_BLOCKS ? 'ink-prose ink-prose--large' : 'ink-prose',
           spellcheck: 'true',
           'aria-label': 'Document body',
           'aria-multiline': 'true',
           role: 'textbox',
-        },
+        }),
       },
     },
     [extensions],
@@ -288,6 +295,9 @@ function EditorView({ docId, doc, user, session }: ViewProps) {
     const el = pageRef.current;
     if (!el || pageSetup.pageless) return;
     const measure = () => {
+      const doc = editor && !editor.isDestroyed ? editor.state.doc : null;
+      // large docs skip off-screen layout, so their height is a placeholder: estimate from text size
+      if (doc && doc.childCount > LARGE_DOC_BLOCKS) return editorUi().setPageCount(Math.max(1, Math.round(doc.content.size / CHARS_PER_PAGE)));
       const minH = parseFloat(getComputedStyle(el).minHeight) || 1;
       editorUi().setPageCount(Math.max(1, Math.ceil(el.scrollHeight / minH - 0.01)));
     };
