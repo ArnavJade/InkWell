@@ -2,15 +2,23 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AuthConfig, MeResponse, User } from '@inkwell/shared';
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { api } from './api';
+import { ApiError, api } from './api';
 
 export const meKey = ['me'] as const;
+
+/**
+ * Auth endpoints never fail for a signed-out user (/me answers `{ user: null }`), so a network
+ * error or 5xx means the server is down or still booting: keep retrying rather than treat the
+ * user as signed out and bounce them to /login.
+ */
+export const retryUntilServerUp = (_failures: number, err: unknown) => !(err instanceof ApiError && err.status < 500);
 
 export function useMe() {
   return useQuery({
     queryKey: meKey,
     queryFn: () => api.get<MeResponse>('/api/auth/me'),
     staleTime: 5 * 60_000,
+    retry: retryUntilServerUp,
   });
 }
 
@@ -19,6 +27,7 @@ export function useAuthConfig() {
     queryKey: ['auth-config'],
     queryFn: () => api.get<AuthConfig>('/api/auth/config'),
     staleTime: Infinity,
+    retry: retryUntilServerUp,
   });
 }
 
