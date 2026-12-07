@@ -69,6 +69,31 @@ describe('auth', () => {
     expect(me.json().user).toBeNull();
   });
 
+  it('sign-in lasts a fixed SESSION_TTL_DAYS, then the user must sign in again', async () => {
+    const login = () => t.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'alice@example.com', password: 'password123' } });
+    const res = await login();
+    const setCookie = String(res.headers['set-cookie']);
+    const expires = Date.parse(/Expires=([^;]+)/.exec(setCookie)![1]!);
+    // Cookie Expires has 1 s precision.
+    expect(Math.abs(expires - (Date.now() + t.ctx.config.sessionTtlMs))).toBeLessThan(5_000);
+    const cookie = setCookie.split(';')[0]!;
+    const me = () => t.app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
+    expect((await me()).json().user).not.toBeNull();
+
+    // Activity does not extend it: past expires_at the same cookie is signed out.
+    const alice = "user_id = (SELECT id FROM users WHERE email = 'alice@example.com')";
+    const count = () => (t.ctx.db.prepare(`SELECT COUNT(*) AS n FROM sessions WHERE ${alice}`).get() as { n: number }).n;
+    t.ctx.db.prepare(`UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z' WHERE ${alice}`).run();
+    expect((await me()).json().user).toBeNull();
+    const docs = await t.app.inject({ method: 'GET', url: '/api/docs', headers: { cookie } });
+    expect(docs.statusCode).toBe(401);
+
+    // Expired rows nobody presents again are purged on the next sign-in.
+    expect(count()).toBeGreaterThan(0);
+    await login();
+    expect(count()).toBe(1);
+  });
+
   it('google endpoints 404 when disabled', async () => {
     const res = await t.app.inject({ method: 'GET', url: '/api/auth/google?next=/d/1' });
     expect(res.statusCode).toBe(404);

@@ -104,7 +104,9 @@ export const register: RegisterFn = async (app, ctx) => {
 
   app.post('/auth/logout', async (req, reply) => {
     const token = req.cookies?.[SESSION_COOKIE];
+    const user = getUser(db, req);
     if (token) deleteSession(db, token);
+    if (user) ctx.live?.refreshUser(user.id); // close this session's editor sockets (other tabs) now
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return reply.code(204).send();
   });

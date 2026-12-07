@@ -39,6 +39,8 @@ export const toUser = (r: UserRow): User => ({
 export function createSession(db: DB, userId: string, ttlMs: number): { token: string; expiresAt: Date } {
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + ttlMs);
+  // Expiry is absolute (never extended); expired rows are otherwise only removed when presented.
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(nowIso());
   db.prepare('INSERT INTO sessions (id_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(
     sha256(token),
     userId,

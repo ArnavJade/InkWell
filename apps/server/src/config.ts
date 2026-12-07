@@ -32,7 +32,7 @@ export function loadConfig(overrides: Partial<Config> = {}): Config {
     dataDir,
     uploadsDir: path.join(dataDir, 'uploads'),
     dbFile: path.join(dataDir, 'inkwell.db'),
-    sessionTtlMs: Number(env.SESSION_TTL_DAYS ?? 30) * 86_400_000,
+    sessionTtlMs: Number(env.SESSION_TTL_DAYS ?? 15) * 86_400_000,
     isProd: env.NODE_ENV === 'production',
     trustProxy: env.TRUST_PROXY ?? '',
     webDist: path.resolve(root, 'apps/web/dist'),

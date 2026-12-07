@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
@@ -195,5 +196,35 @@ describe('collab websocket', () => {
     await waitFor(() => b.events.authFailed === 'forbidden', 8000, 're-auth denied');
     expect((t.ctx.hocuspocus!.documents.get(docId)?.getConnectionsCount() ?? 0)).toBe(0);
     b.destroy();
+  });
+
+  it('an open editor is disconnected when its session ends (sign-out or expiry)', async () => {
+    const login = async () => {
+      const r = await t.app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: alice.email, password: 'password123' } });
+      return String(r.headers['set-cookie']).split(';')[0]!;
+    };
+
+    // Sign-out in another tab drops that session's socket at once; the reconnect is refused.
+    const keep = connect(alice.cookie);
+    const tabCookie = await login();
+    const tab = connect(tabCookie);
+    await waitFor(() => keep.provider.synced && tab.provider.synced, 8000, 'sync');
+    const out = await t.app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: tabCookie } });
+    expect(out.statusCode).toBe(204);
+    await waitFor(() => tab.events.authFailed === 'unauthorized', 8000, 'signed-out socket refused');
+    expect(keep.events.authFailed).toBeUndefined(); // alice's other session is untouched
+    tab.destroy();
+
+    // Expiry: the periodic check (refreshAccess) closes a socket whose session ran out.
+    const lateCookie = await login();
+    const late = connect(lateCookie);
+    await waitFor(() => late.provider.synced, 8000, 'sync');
+    const hash = crypto.createHash('sha256').update(decodeURIComponent(lateCookie.split('=')[1]!)).digest('hex');
+    t.ctx.db.prepare("UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id_hash = ?").run(hash);
+    t.ctx.live!.refreshAccess(docId);
+    await waitFor(() => late.events.authFailed === 'unauthorized', 8000, 'expired socket refused');
+    expect(keep.events.authFailed).toBeUndefined();
+    late.destroy();
+    keep.destroy();
   });
 });

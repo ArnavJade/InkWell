@@ -1,8 +1,8 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RequireAuth, FullPageSpinner } from './lib/auth';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RequireAuth, FullPageSpinner, signOutOn401 } from './lib/auth';
 import { Toaster } from './components/ui/toast';
 import './styles.css';
 
@@ -13,7 +13,9 @@ const EditorPage = lazy(() => import('./pages/editor/EditorPage'));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage'));
 const StoragePage = lazy(() => import('./storage/StoragePage'));
 
-const queryClient = new QueryClient({
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: (e) => signOutOn401(queryClient)(e) }),
+  mutationCache: new MutationCache({ onError: (e) => signOutOn401(queryClient)(e) }),
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
 });
 

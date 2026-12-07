@@ -85,7 +85,7 @@ The server reads `.env` from the repository root (`tsx --env-file-if-exists`). C
 | `PORT` | 4000 | Port for the API and WebSocket server |
 | `WEB_ORIGIN` | http://localhost:5173 | Allowed origin for CSRF and WebSocket checks; also used for OAuth redirects |
 | `DATA_DIR` | ./data | Holds the SQLite database (`inkwell.db`) and uploaded files (`uploads/`). Relative paths resolve from the repo root |
-| `SESSION_TTL_DAYS` | 30 | Session cookie lifetime |
+| `SESSION_TTL_DAYS` | 15 | Days a sign-in lasts, counted from sign-in (activity does not extend it). Then the user must sign in again; open editors disconnect within ~25 s |
 | `TRUST_PROXY` | – | Addresses of reverse proxies whose `X-Forwarded-For` is trusted for the client IP (login rate limits). Empty = none. `loopback` for Caddy/nginx on the same machine, `uniquelocal` for Fly/Render/Railway. Never trust everything: clients could then pick their own IP |
 | `NODE_ENV` | – | `production` enables `Secure` cookies; `test` disables logging and rate limits |
 | `LOG_LEVEL` | info | Fastify/pino log level |

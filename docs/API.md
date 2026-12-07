@@ -5,7 +5,7 @@ Every builder must follow these contracts. Types and zod schemas are in `package
 ## Conventions
 
 - **Base path:** every REST route is mounted under `/api` (e.g. `GET /api/docs`). `GET /api/health` → `{ok:true}`.
-- **Auth:** cookie session `iw_session` (httpOnly, SameSite=Lax, `Secure` when `NODE_ENV=production`; lifetime `SESSION_TTL_DAYS`). Unless noted, every route needs a signed-in, non-suspended user → otherwise **401**.
+- **Auth:** cookie session `iw_session` (httpOnly, SameSite=Lax, `Secure` when `NODE_ENV=production`; lifetime `SESSION_TTL_DAYS`, default 15, fixed from sign-in and never extended by activity; expired or signed-out sessions also close open `/collab` sockets). Unless noted, every route needs a signed-in, non-suspended user → otherwise **401**.
 - **Errors:** JSON `{ error: string, details?: unknown }` with the HTTP status. Validation failures → 400 (zod issues in `details`).
 - **CSRF:** non-GET `/api/*` requests whose `Origin` header is not `WEB_ORIGIN` or the server's own host → **403** `Cross-origin request blocked`.
 - **404 vs 403 (documents):** `requireDocRole` returns **404** when the caller has *no* access to the doc (existence is never leaked) and **403** when they have access but their role is too low. Trashed docs are owner-only (404 for everyone else). **Admins get no implicit document access.**

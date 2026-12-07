@@ -22,6 +22,8 @@ import { AUTO_VERSION_INTERVAL_MS, insertVersion, latestVersion } from './versio
 export interface CollabContext {
   user: User;
   role: Role;
+  /** Session cookie the socket authenticated with: the socket closes once that session ends. */
+  token?: string;
   /** Capabilities the client derived its UI from (see accessFingerprint). */
   fingerprint?: string;
 }
@@ -114,12 +116,13 @@ export const register: RegisterFn = async (app, ctx: AppContext) => {
     maxDebounce: 10_000,
 
     async onAuthenticate({ requestHeaders, documentName, connectionConfig }) {
-      const user = userFromToken(db, tokenFromCookieHeader(requestHeaders.get('cookie')));
-      if (!user) throw denied('unauthorized');
+      const token = tokenFromCookieHeader(requestHeaders.get('cookie'));
+      const user = userFromToken(db, token);
+      if (!user || !token) throw denied('unauthorized');
       const access = getDocAccess(db, documentName, user.id);
       if (!access) throw denied('forbidden');
       if (!canEdit(access.role)) connectionConfig.readOnly = true;
-      return { user, role: access.role, fingerprint: accessFingerprint(access) } satisfies CollabContext;
+      return { user, role: access.role, token, fingerprint: accessFingerprint(access) } satisfies CollabContext;
     },
 
     async onLoadDocument({ document, documentName }) {
@@ -214,6 +217,8 @@ export const register: RegisterFn = async (app, ctx: AppContext) => {
         /* ignore */
       }
     }
+    // Sign-in lifetime also applies to editors left open: drop sockets whose session ended.
+    hocuspocus.documents.forEach((doc) => live.refreshAccess(doc.name));
   }, PING_INTERVAL_MS);
   pinger.unref();
 
@@ -262,10 +267,12 @@ export const register: RegisterFn = async (app, ctx: AppContext) => {
       const doc = hocuspocus.documents.get(docId);
       if (!doc) return;
       for (const connection of doc.getConnections() as Connection<CollabContext>[]) {
-        const user = connection.context?.user;
+        const { user, token } = connection.context ?? {};
         // Suspended users (or deleted ones) lose every connection.
         const row = user ? (db.prepare('SELECT suspended_at FROM users WHERE id = ?').get(user.id) as { suspended_at: string | null } | undefined) : undefined;
-        const access = user && row && !row.suspended_at ? getDocAccess(db, docId, user.id) : null;
+        // So does a socket whose session expired or was signed out; its reconnect is refused.
+        const sessionOk = !token || !!userFromToken(db, token);
+        const access = user && row && !row.suspended_at && sessionOk ? getDocAccess(db, docId, user.id) : null;
         if (access && access.role === connection.context.role && accessFingerprint(access) === (connection.context.fingerprint ?? accessFingerprint(access))) continue;
         // Role changed or revoked: drop the socket; the provider reconnects and
         // re-authenticates (getting a new read-only scope or a permission-denied).

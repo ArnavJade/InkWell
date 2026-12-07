@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { AuthConfig, MeResponse, User } from '@inkwell/shared';
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -30,6 +30,14 @@ export function useAuthConfig() {
     retry: retryUntilServerUp,
   });
 }
+
+/**
+ * Query/mutation error hook: a 401 means the session expired or was signed out elsewhere, so
+ * drop the cached user and RequireAuth sends them to /login?next=<this page>.
+ */
+export const signOutOn401 = (qc: QueryClient) => (err: unknown) => {
+  if (err instanceof ApiError && err.status === 401) qc.setQueryData<MeResponse>(meKey, { user: null });
+};
 
 export function useSetMe() {
   const qc = useQueryClient();
