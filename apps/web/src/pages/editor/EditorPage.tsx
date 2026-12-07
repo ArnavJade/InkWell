@@ -12,7 +12,23 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { common, createLowlight } from 'lowlight';
-import { Clock, FileQuestion, LogOut, MessageSquare, MessageSquarePlus, MoreVertical, Share2, ShieldCheck, Star, Home } from 'lucide-react';
+import {
+  Clock,
+  Cloud,
+  CloudCheck,
+  CloudOff,
+  CloudUpload,
+  Eye,
+  FileQuestion,
+  LogOut,
+  MessageSquare,
+  MessageSquarePlus,
+  MoreVertical,
+  Share2,
+  ShieldCheck,
+  Star,
+  Home,
+} from 'lucide-react';
 import { canComment as roleCanComment, canEdit as roleCanEdit, type DocMeta, type Role, type User } from '@inkwell/shared';
 
 import { ApiError, api } from '@/lib/api';
@@ -32,6 +48,7 @@ import { editorUi, useEditorUi, useEffectiveZoom } from '@/editor/store';
 import { normalizePageSetup, pageInches, renderTokens } from '@/editor/pageSetup';
 import { applySuggestionMode } from '@/editor/integrations';
 import { RESTRICTED_MESSAGE } from '@/editor/actions';
+import { DEFAULT_TITLE, deriveTitle } from '@/editor/autoTitle';
 import { useCollab, useCommentCount, useMetaValue, type CollabSession } from '@/collab';
 import { PresenceAvatars } from '@/collab/PresenceAvatars';
 import { AccessGate, NotificationsBell, RequestEditAccessButton } from '@/sharing';
@@ -253,14 +270,16 @@ function EditorView({ docId, doc, user, session }: ViewProps) {
   }, [composerOpen, rightPanel, setRightPanel]);
 
   // Global shortcuts that must work even when the editor isn't focused.
+  const [savePulse, setSavePulse] = useState(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const k = e.key.toLowerCase();
-      if (k === 's') {
+      if (k === 's' && !e.shiftKey && !e.altKey) {
+        // Saving is automatic: point at the live indicator instead of the browser's "Save page" dialog.
         e.preventDefault();
-        toast.info('All changes are saved automatically');
+        setSavePulse((n) => n + 1);
       } else if (k === 'p') {
         e.preventDefault();
         if (editorUi().restricted) toast.info(RESTRICTED_MESSAGE);
@@ -331,9 +350,39 @@ function EditorView({ docId, doc, user, session }: ViewProps) {
 
   // ---- title rename
   const titleRef = useRef<HTMLInputElement>(null);
+
+  // Auto-title (Word/Notes style): until someone names the doc, its title follows the Title-styled block
+  // or first line. 'autoTitle' remembers the last derived value, so any rename (here, the home list,
+  // copy, import) makes the title differ from it and auto-naming stops; clearing the title resumes it.
+  useEffect(() => {
+    if (!editor || !canEdit || session.readOnly) return;
+    const meta = session.meta;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = () => {
+      if (editor.isDestroyed || document.activeElement === titleRef.current) return;
+      const cur = (meta.get('title') as string | undefined)?.trim() || DEFAULT_TITLE;
+      if (cur !== DEFAULT_TITLE && cur !== meta.get('autoTitle')) return;
+      const next = deriveTitle(editor.state.doc) || DEFAULT_TITLE;
+      if (next === cur) return;
+      session.ydoc.transact(() => {
+        meta.set('title', next);
+        meta.set('autoTitle', next);
+      });
+    };
+    const onUpdate = () => {
+      clearTimeout(timer);
+      timer = setTimeout(apply, 800);
+    };
+    editor.on('update', onUpdate);
+    return () => {
+      clearTimeout(timer);
+      editor.off('update', onUpdate);
+    };
+  }, [editor, canEdit, session.readOnly, session.meta, session.ydoc]);
+
   const renameTo = useCallback(
     async (next: string) => {
-      const t = next.trim() || 'Untitled document';
+      const t = next.trim() || DEFAULT_TITLE;
       if (t === title) return;
       try {
         await api.patch(`/api/docs/${docId}`, { title: t });
@@ -399,7 +448,7 @@ function EditorView({ docId, doc, user, session }: ViewProps) {
               <IconButton size="xs" aria-label={doc.starred ? 'Remove star' : 'Star'} tooltip active={doc.starred} onClick={toggleStar}>
                 <Star className={cn(doc.starred && 'fill-[var(--star)] text-[var(--star)]')} />
               </IconButton>
-              <SaveStatus session={session} />
+              <SaveStatus session={session} pulse={savePulse} />
             </div>
             <MenuBar
               editor={editor}
@@ -614,7 +663,7 @@ const TitleInput = forwardRef<HTMLInputElement, { value: string; disabled: boole
   );
 });
 
-function SaveStatus({ session }: { session: CollabSession }) {
+function SaveStatus({ session, pulse }: { session: CollabSession; pulse: number }) {
   const [unsynced, setUnsynced] = useState(0);
   useEffect(() => {
     const p = session.provider as unknown as {
@@ -627,15 +676,26 @@ function SaveStatus({ session }: { session: CollabSession }) {
   }, [session.provider]);
 
   let label: string;
-  if (session.status === 'disconnected') label = 'Offline · changes saved on this device';
-  else if (session.status === 'connecting' || !session.synced) label = 'Connecting…';
-  else if (unsynced > 0) label = 'Saving…';
+  let Icon = CloudCheck;
+  let state = 'saved';
+  if (session.status === 'disconnected') [label, Icon, state] = ['Offline · changes saved on this device', CloudOff, 'offline'];
+  else if (session.status === 'connecting' || !session.synced) [label, Icon, state] = ['Connecting…', Cloud, 'pending'];
+  else if (unsynced > 0) [label, Icon, state] = ['Saving…', CloudUpload, 'pending'];
   else label = 'Saved to Inkwell';
-  if (session.readOnly && session.status === 'connected') label = session.error ?? 'View only';
+  if (session.readOnly && session.status === 'connected') [label, Icon, state] = [session.error ?? 'View only', Eye, 'saved'];
 
   return (
-    <span className="ink-editor__save-status" role="status" aria-live="polite">
-      {label}
+    // key: remounting restarts the Ctrl+S flash animation.
+    <span
+      key={pulse}
+      className={cn('ink-editor__save-status', pulse > 0 && 'ink-editor__save-status--pulse')}
+      data-state={state}
+      role="status"
+      aria-live="polite"
+      title={label}
+    >
+      <Icon aria-hidden />
+      <span className="ink-editor__save-label">{label}</span>
     </span>
   );
 }

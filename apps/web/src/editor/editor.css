@@ -171,12 +171,27 @@
 }
 
 .ink-editor__save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   line-height: 1;
   color: var(--muted);
   white-space: nowrap;
 }
-
+.ink-editor__save-status > svg { width: 15px; height: 15px; flex: none; }
+.ink-editor__save-status[data-state='saved'] > svg { color: var(--success); }
+.ink-editor__save-status[data-state='pending'] > svg { color: var(--warning); }
+.ink-editor__save-status[data-state='offline'] { color: var(--danger-fg); }
+/* Ctrl+S: saving is automatic, so briefly highlight the indicator instead of a toast. */
+.ink-editor__save-status--pulse { animation: ink-save-pulse 1.2s ease-out; }
+@keyframes ink-save-pulse {
+  0%, 30% { background: color-mix(in oklch, var(--accent) 18%, transparent); color: var(--text); }
+  100% { background: transparent; }
+}
 .ink-editor__body {
   display: flex;
   flex: 1 1 auto;
@@ -535,7 +550,7 @@
 @media (max-width: 900px) {
   .ink-header-wide { display: none !important; }
   .ink-header-narrow { display: inline-flex !important; }
-  .ink-editor__save-status { display: none; }
+  .ink-editor__save-label { display: none; } /* icon stays; full text in its tooltip */
 }
 @media (max-width: 600px) {
   .ink-editor__header { gap: 6px; padding-inline: 8px; }

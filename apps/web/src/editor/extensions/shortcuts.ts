@@ -1,7 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { editorUi } from '../store';
 import { indent, insertFootnote, insertPageBreak, printDocument } from '../actions';
-import { toast } from '@/components/ui/toast';
 
 /** Google-Docs-style shortcuts that aren't provided by the node/mark extensions. */
 export const InkShortcuts = Extension.create({
@@ -62,10 +61,7 @@ export const InkShortcuts = Extension.create({
         printDocument();
         return true;
       },
-      'Mod-s': () => {
-        toast.info('All changes are saved automatically');
-        return true;
-      },
+      // Mod-s is handled once on window by EditorPage (flashes the save indicator).
     };
   },
 });
