@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
-    "dev": "concurrently -n server,web -c blue,green \"pnpm --filter @inkwell/server dev\" \"pnpm --filter @inkwell/web dev\"",
+    "dev": "pnpm install --frozen-lockfile && concurrently -n server,web -c blue,green \"pnpm --filter @inkwell/server dev\" \"pnpm --filter @inkwell/web dev\"",
     "build": "pnpm -r build",
     "start": "pnpm --filter @inkwell/server start",
     "typecheck": "pnpm -r typecheck",
